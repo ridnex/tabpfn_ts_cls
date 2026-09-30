@@ -1,0 +1,61 @@
+{
+  "matched_datasets": 90,
+  "matched_pairs": 2700,
+  "coverage": {
+    "new_parallel": {
+      "successful": 2760,
+      "failures": 0,
+      "estimators": [
+        "1"
+      ]
+    },
+    "rocket_pfn": {
+      "successful": 2760,
+      "failures": 0,
+      "estimators": [
+        "10|10|10|10|10|10|10|10|10|10"
+      ]
+    },
+    "flat_tabpfn": {
+      "successful": 2700,
+      "failures": 60,
+      "estimators": [
+        "10",
+        "8",
+        "9"
+      ]
+    }
+  },
+  "means": {
+    "new_parallel": {
+      "accuracy": 0.8489115922297131,
+      "balanced_accuracy": 0.8298908998355501
+    },
+    "rocket_pfn": {
+      "accuracy": 0.8961513266384035,
+      "balanced_accuracy": 0.8769115238617574
+    },
+    "flat_tabpfn": {
+      "accuracy": 0.8436520460465045,
+      "balanced_accuracy": 0.8247603421848457
+    }
+  },
+  "comparisons": {
+    "rocket_pfn": {
+      "delta_accuracy": -0.04723973440868963,
+      "wins": 10,
+      "ties": 1,
+      "losses": 79
+    },
+    "flat_tabpfn": {
+      "delta_accuracy": 0.005259546183209015,
+      "wins": 38,
+      "ties": 3,
+      "losses": 49
+    }
+  },
+  "excluded_datasets": [
+    "HandOutlines",
+    "Rock"
+  ]
+}

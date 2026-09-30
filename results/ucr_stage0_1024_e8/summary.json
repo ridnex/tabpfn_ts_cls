@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8948398720657817,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8958363136672431,
+    "wins": 69,
+    "losses": 19,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.187
+      ],
+      [
+        "EthanolLevel",
+        -0.103
+      ],
+      [
+        "PowerCons",
+        -0.029
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.025
+      ],
+      [
+        "SmoothSubspace",
+        -0.02
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.236
+      ],
+      [
+        "ToeSegmentation2",
+        0.257
+      ],
+      [
+        "OSULeaf",
+        0.3
+      ],
+      [
+        "ToeSegmentation1",
+        0.36
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8948398720657814,
+    "wins": 80,
+    "losses": 8,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.065
+      ],
+      [
+        "PowerCons",
+        -0.021
+      ],
+      [
+        "BeetleFly",
+        -0.015
+      ],
+      [
+        "SmoothSubspace",
+        -0.008
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.005
+      ]
+    ],
+    "best": [
+      [
+        "OSULeaf",
+        0.135
+      ],
+      [
+        "InlineSkate",
+        0.149
+      ],
+      [
+        "Beef",
+        0.159
+      ],
+      [
+        "CinCECGTorso",
+        0.21
+      ],
+      [
+        "EthanolLevel",
+        0.315
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8948398720657814,
+    "wins": 37,
+    "losses": 53,
+    "worst": [
+      [
+        "RefrigerationDevices",
+        -0.071
+      ],
+      [
+        "ACSF1",
+        -0.035
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.035
+      ],
+      [
+        "Car",
+        -0.033
+      ],
+      [
+        "BeetleFly",
+        -0.032
+      ]
+    ],
+    "best": [
+      [
+        "SemgHandMovementCh2",
+        0.024
+      ],
+      [
+        "Haptics",
+        0.027
+      ],
+      [
+        "Beef",
+        0.053
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "CinCECGTorso",
+        0.127
+      ]
+    ]
+  }
+}

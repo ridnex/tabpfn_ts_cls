@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8921404566887707,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8929631975681406,
+    "wins": 69,
+    "losses": 18,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.186
+      ],
+      [
+        "EthanolLevel",
+        -0.119
+      ],
+      [
+        "SmoothSubspace",
+        -0.034
+      ],
+      [
+        "Beef",
+        -0.033
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.021
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.235
+      ],
+      [
+        "ToeSegmentation2",
+        0.248
+      ],
+      [
+        "OSULeaf",
+        0.293
+      ],
+      [
+        "ToeSegmentation1",
+        0.36
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8921404566887705,
+    "wins": 78,
+    "losses": 10,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.064
+      ],
+      [
+        "SmoothSubspace",
+        -0.022
+      ],
+      [
+        "PowerCons",
+        -0.011
+      ],
+      [
+        "DistalPhalanxOutlineAgeGroup",
+        -0.008
+      ],
+      [
+        "Worms",
+        -0.006
+      ]
+    ],
+    "best": [
+      [
+        "TwoLeadECG",
+        0.129
+      ],
+      [
+        "Beef",
+        0.139
+      ],
+      [
+        "InlineSkate",
+        0.152
+      ],
+      [
+        "CinCECGTorso",
+        0.198
+      ],
+      [
+        "EthanolLevel",
+        0.299
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8921404566887705,
+    "wins": 30,
+    "losses": 58,
+    "worst": [
+      [
+        "RefrigerationDevices",
+        -0.081
+      ],
+      [
+        "ACSF1",
+        -0.057
+      ],
+      [
+        "Car",
+        -0.039
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.031
+      ],
+      [
+        "ArrowHead",
+        -0.031
+      ]
+    ],
+    "best": [
+      [
+        "PowerCons",
+        0.024
+      ],
+      [
+        "OliveOil",
+        0.03
+      ],
+      [
+        "Beef",
+        0.033
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "CinCECGTorso",
+        0.116
+      ]
+    ]
+  }
+}

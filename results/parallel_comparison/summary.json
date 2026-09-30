@@ -1,0 +1,123 @@
+{
+  "previous_w32": {
+    "datasets": 92,
+    "matched_pairs": 2760,
+    "old_failures": 0,
+    "missing_datasets": [],
+    "new_accuracy": 0.8474442622772066,
+    "old_accuracy": 0.8526048866419856,
+    "delta_accuracy": -0.005160624364779003,
+    "new_balanced_accuracy": 0.8289372351761756,
+    "old_balanced_accuracy": 0.8354013269443774,
+    "delta_balanced_accuracy": -0.006464091768201905,
+    "wins": 41,
+    "ties": 4,
+    "losses": 47,
+    "largest_gains": [
+      [
+        "EthanolLevel",
+        0.18533333333333346
+      ],
+      [
+        "CinCECGTorso",
+        0.13403381642512058
+      ],
+      [
+        "BME",
+        0.07311111111111113
+      ],
+      [
+        "OliveOil",
+        0.06222222222222207
+      ],
+      [
+        "Herring",
+        0.06145833333333339
+      ]
+    ],
+    "largest_losses": [
+      [
+        "ShapeletSim",
+        -0.2716666666666667
+      ],
+      [
+        "Beef",
+        -0.10111111111111104
+      ],
+      [
+        "ToeSegmentation1",
+        -0.0959064327485385
+      ],
+      [
+        "ToeSegmentation2",
+        -0.09076923076923071
+      ],
+      [
+        "BirdChicken",
+        -0.08166666666666678
+      ]
+    ]
+  },
+  "previous_w128": {
+    "datasets": 90,
+    "matched_pairs": 2700,
+    "old_failures": 60,
+    "missing_datasets": [
+      "CinCECGTorso",
+      "HandOutlines"
+    ],
+    "new_accuracy": 0.8461857736575177,
+    "old_accuracy": 0.8503068628257168,
+    "delta_accuracy": -0.004121089168198684,
+    "new_balanced_accuracy": 0.8274799200009031,
+    "old_balanced_accuracy": 0.8331274925268102,
+    "delta_balanced_accuracy": -0.005647572525907364,
+    "wins": 38,
+    "ties": 3,
+    "losses": 49,
+    "largest_gains": [
+      [
+        "EthanolLevel",
+        0.20266666666666694
+      ],
+      [
+        "Herring",
+        0.06770833333333337
+      ],
+      [
+        "OliveOil",
+        0.056666666666666865
+      ],
+      [
+        "SemgHandSubjectCh2",
+        0.049851851851852036
+      ],
+      [
+        "Haptics",
+        0.045454545454545525
+      ]
+    ],
+    "largest_losses": [
+      [
+        "ShapeletSim",
+        -0.2599999999999999
+      ],
+      [
+        "BirdChicken",
+        -0.10000000000000009
+      ],
+      [
+        "ToeSegmentation1",
+        -0.09766081871345056
+      ],
+      [
+        "Beef",
+        -0.09333333333333338
+      ],
+      [
+        "ToeSegmentation2",
+        -0.08666666666666645
+      ]
+    ]
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8895107738590979,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8904250272922026,
+    "wins": 66,
+    "losses": 21,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.207
+      ],
+      [
+        "EthanolLevel",
+        -0.124
+      ],
+      [
+        "Beef",
+        -0.052
+      ],
+      [
+        "Ham",
+        -0.044
+      ],
+      [
+        "SmoothSubspace",
+        -0.031
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.231
+      ],
+      [
+        "ToeSegmentation2",
+        0.251
+      ],
+      [
+        "OSULeaf",
+        0.281
+      ],
+      [
+        "ToeSegmentation1",
+        0.358
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8895107738590976,
+    "wins": 76,
+    "losses": 12,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.084
+      ],
+      [
+        "SmoothSubspace",
+        -0.019
+      ],
+      [
+        "PowerCons",
+        -0.018
+      ],
+      [
+        "BeetleFly",
+        -0.017
+      ],
+      [
+        "Worms",
+        -0.016
+      ]
+    ],
+    "best": [
+      [
+        "Beef",
+        0.12
+      ],
+      [
+        "InlineSkate",
+        0.128
+      ],
+      [
+        "TwoLeadECG",
+        0.13
+      ],
+      [
+        "CinCECGTorso",
+        0.202
+      ],
+      [
+        "EthanolLevel",
+        0.293
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8895107738590976,
+    "wins": 24,
+    "losses": 66,
+    "worst": [
+      [
+        "RefrigerationDevices",
+        -0.06
+      ],
+      [
+        "ACSF1",
+        -0.041
+      ],
+      [
+        "OSULeaf",
+        -0.041
+      ],
+      [
+        "Fish",
+        -0.036
+      ],
+      [
+        "Car",
+        -0.036
+      ]
+    ],
+    "best": [
+      [
+        "InsectEPGRegularTrain",
+        0.015
+      ],
+      [
+        "OliveOil",
+        0.016
+      ],
+      [
+        "PowerCons",
+        0.016
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "CinCECGTorso",
+        0.12
+      ]
+    ]
+  }
+}

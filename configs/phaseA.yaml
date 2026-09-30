@@ -1,0 +1,23 @@
+# Phase A: train only Stage 1b, TabPFN-3 frozen.
+name: phaseA
+phase: A
+stage1b:
+  enabled: true
+  window: 32
+  num_layers: 1
+  nhead: 8
+  rope_base: 10000
+data:
+  generators: {shapes: 1.0, signals: 1.0, labeler: 1.0}
+train:
+  steps: 5000
+  lr: 1.0e-4
+  batch: 8          # datasets per optimizer step (gradient accumulation)
+  warmup_frac: 0.05
+  weight_decay: 0.01
+  clip: 1.0
+  grad_ckpt: true
+  log_every: 10
+  val_every: 500
+  val_size: 256
+  seed: 0

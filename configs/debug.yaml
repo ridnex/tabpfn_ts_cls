@@ -1,0 +1,18 @@
+# ~200-step smoke run: loss should go down, no NaNs, memory fits.
+name: debug
+phase: A
+stage1b:
+  enabled: true
+  window: 32
+  num_layers: 1
+  nhead: 8
+  rope_base: 10000
+train:
+  steps: 200
+  lr: 1.0e-4
+  batch: 8
+  grad_ckpt: true
+  log_every: 10
+  val_every: 100
+  val_size: 32
+  seed: 0

@@ -1,0 +1,16 @@
+# Stage 0 (512 columns): Phase A trains only the trainable filters; TabPFN-3 frozen.
+name: stage0_smoke_512_A
+phase: A
+stage0: {n_random: 64, n_trainable: 64, kernel_size: 9, max_log2_dilation: 7, tau: 0.1, seed: 0}
+data:
+  generators: {shapes: 1.0, signals: 1.0, labeler: 1.0, sensitive: 1.0, spectro: 1.0, ecg: 1.0, outline: 1.0}
+  hard: true
+  width: 512
+  max_cells: 1100000
+  max_series_cells: 2000000
+  warp_prob: 0.3
+  background_prob: 0.3
+  znorm_prob: 0.7
+train: {steps: 40, lr_stage0: 1.0e-4, lr_backbone: 0.0, batch: 8, warmup_frac: 0.05,
+        weight_decay: 0.01, clip: 1.0, ema: 0.999, log_every: 10, val_every: 20,
+        val_size: 16, val_seed: 12345, seed: 0}

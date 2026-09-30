@@ -1,0 +1,23 @@
+name: parallel_smoke
+architecture: parallel
+phase: A
+temporal: {channels: 64, gate_init: -12.0}
+data:
+  min_rows: 16
+  max_rows: 96
+  min_len: 16
+  max_len: 128
+  max_cells: 12288
+  generators: {shapes: 1.0, signals: 1.0, labeler: 1.0, sensitive: 3.0}
+train:
+  steps: 200
+  lr: 1.0e-4
+  batch: 8
+  weight_decay: 0.01
+  clip: 1.0
+  warmup_frac: 0.05
+  log_every: 10
+  val_every: 100
+  val_size: 32
+  val_seed: 12345
+  seed: 0
