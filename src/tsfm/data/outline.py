@@ -22,11 +22,11 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     decay = h ** -rng.uniform(1.0, 2.0)
     a_base = rng.randn(H) * decay
     b_base = rng.randn(H) * decay
-    sep = rng.loguniform(0.05, 0.5)
+    sep = meta.sep * rng.loguniform(0.05, 0.5)
     a_k = a_base + sep * rng.randn(K, H) * decay
     b_k = b_base + sep * rng.randn(K, H) * decay
 
-    jit = rng.uniform(0.02, 0.15)
+    jit = meta.noise * rng.uniform(0.02, 0.15)
     a = a_k[labels] + jit * rng.randn(R, H) * decay
     b = b_k[labels] + jit * rng.randn(R, H) * decay
     theta = torch.linspace(0, 2 * math.pi, L + 1, device=dev)[:-1]

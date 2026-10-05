@@ -32,7 +32,7 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     hgt = torch.stack([torch.tensor(rng.uniform(0.2, 1.5)) for _ in range(n_peaks)]).to(rng.device)
 
     # Class effect: a few peaks change a little, in height, position or width.
-    sep = rng.loguniform(0.02, 0.3)
+    sep = meta.sep * rng.loguniform(0.02, 0.3)
     pos_k, wid_k, hgt_k = (v.expand(K, n_peaks).clone() for v in (pos, wid, hgt))
     for k in range(K):
         for j in rng.perm(n_peaks)[: rng.randint(1, min(3, n_peaks))].tolist():
@@ -53,4 +53,4 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
 
     scale = torch.exp(rng.uniform(0.0, 0.2) * rng.randn(R, 1))
     x = scale * (peaks + _smooth_baseline(R, L, rng))
-    return x + rng.loguniform(0.002, 0.05) * rng.randn(R, L)
+    return x + meta.noise * rng.loguniform(0.002, 0.05) * rng.randn(R, L)

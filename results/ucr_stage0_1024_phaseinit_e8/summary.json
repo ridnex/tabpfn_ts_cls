@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.892768012973446,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8938002951436265,
+    "wins": 66,
+    "losses": 22,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.179
+      ],
+      [
+        "EthanolLevel",
+        -0.091
+      ],
+      [
+        "Beef",
+        -0.052
+      ],
+      [
+        "Ham",
+        -0.038
+      ],
+      [
+        "PowerCons",
+        -0.03
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.238
+      ],
+      [
+        "ToeSegmentation2",
+        0.249
+      ],
+      [
+        "OSULeaf",
+        0.316
+      ],
+      [
+        "ToeSegmentation1",
+        0.351
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8927680129734459,
+    "wins": 78,
+    "losses": 10,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.056
+      ],
+      [
+        "PowerCons",
+        -0.022
+      ],
+      [
+        "BeetleFly",
+        -0.01
+      ],
+      [
+        "SmoothSubspace",
+        -0.009
+      ],
+      [
+        "DistalPhalanxOutlineAgeGroup",
+        -0.005
+      ]
+    ],
+    "best": [
+      [
+        "TwoLeadECG",
+        0.126
+      ],
+      [
+        "OSULeaf",
+        0.151
+      ],
+      [
+        "InlineSkate",
+        0.193
+      ],
+      [
+        "CinCECGTorso",
+        0.204
+      ],
+      [
+        "EthanolLevel",
+        0.326
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8927680129734459,
+    "wins": 28,
+    "losses": 62,
+    "worst": [
+      [
+        "RefrigerationDevices",
+        -0.066
+      ],
+      [
+        "Car",
+        -0.055
+      ],
+      [
+        "ACSF1",
+        -0.035
+      ],
+      [
+        "ArrowHead",
+        -0.035
+      ],
+      [
+        "SonyAIBORobotSurface1",
+        -0.031
+      ]
+    ],
+    "best": [
+      [
+        "OliveOil",
+        0.027
+      ],
+      [
+        "ChlorineConcentration",
+        0.028
+      ],
+      [
+        "InlineSkate",
+        0.036
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "CinCECGTorso",
+        0.122
+      ]
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Run Y, Phase B: everything trains (filters 1e-4, TabPFN-3 1e-5), from Y-A best.
+name: stage0_512_Y_B
+phase: B
+init: runs/stage0_512_Y_A/best.pt
+stage0: {n_random: 64, n_trainable: 64, kernel_size: 9, max_log2_dilation: 7, tau: 0.1, seed: 0}
+data:
+  generators: {shapes: 1.0, signals: 1.0, labeler: 1.0, sensitive: 1.0, spectro: 1.0, ecg: 1.0, outline: 1.0}
+  hard: true
+  sep_mult: 3.0
+  noise_mult: 0.3
+  width: 512
+  max_cells: 1100000
+  max_series_cells: 2000000
+  warp_prob: 0.3
+  background_prob: 0.3
+  znorm_prob: 0.7
+train: {steps: 20000, lr_stage0: 1.0e-4, lr_backbone: 1.0e-5, batch: 8, warmup_frac: 0.05,
+        weight_decay: 0.01, clip: 1.0, ema: 0.999, log_every: 10, val_every: 500,
+        val_size: 256, val_seed: 12345, seed: 3}

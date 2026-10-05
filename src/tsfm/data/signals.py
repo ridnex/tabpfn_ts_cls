@@ -86,10 +86,10 @@ FAMILIES = {"sine": sine, "ar2": ar2, "gp": gp}
 def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     R, L = meta.rows, meta.length
     fam = rng.choice(list(FAMILIES))
-    d = rng.loguniform(0.02, 0.4) if meta.hard else rng.loguniform(0.05, 1.0)  # class separation
+    d = meta.sep * rng.loguniform(0.02, 0.4) if meta.hard else rng.loguniform(0.05, 1.0)  # class separation
     x = FAMILIES[fam](meta, labels, rng, d)
     x = x / x.std().clamp_min(1e-6)
     if rng.bernoulli(0.3):  # shared trend, same for all classes
         t = torch.linspace(-1, 1, L, device=rng.device)
         x = x + rng.uniform(0.2, 1.0) * rng.randn(R, 1) * t
-    return x + rng.uniform(0.02, 0.5) * rng.randn(R, L)
+    return x + (meta.noise if meta.hard else 1.0) * rng.uniform(0.02, 0.5) * rng.randn(R, L)

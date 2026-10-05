@@ -43,7 +43,7 @@ class TaskSampler:
             x = time_warp(x, rng)
         if cfg.background_prob and rng.bernoulli(cfg.background_prob):
             bg = labeler.random_series(*x.shape, rng)
-            x = x + rng.uniform(0.1, 0.5) * x.std() * bg / bg.std().clamp_min(1e-6)
+            x = x + cfg.noise_mult * rng.uniform(0.1, 0.5) * x.std() * bg / bg.std().clamp_min(1e-6)
         if cfg.znorm_prob and rng.bernoulli(cfg.znorm_prob):
             x = (x - x.mean(1, keepdim=True)) / x.std(1, keepdim=True).clamp_min(1e-6)
         return x

@@ -12,12 +12,12 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng):
     t = torch.linspace(-1, 1, length, device=rng.device)
     levels = torch.linspace(-1, 1, k, device=rng.device)[rng.perm(k)]
     level = levels[labels, None]
-    noise = rng.uniform(0.05, 0.5) if meta.hard else rng.uniform(0.01, 0.08)
+    noise = meta.noise * rng.uniform(0.05, 0.5) if meta.hard else rng.uniform(0.01, 0.08)
     x = noise * rng.randn(r, length)
     freq = rng.uniform(1, max(1.1, min(8, length / 8)))
     phase = rng.uniform(-math.pi, math.pi)
     wave = torch.sin(math.pi * freq * (t + 1) + phase)
-    separation = rng.loguniform(0.02, 0.2) if meta.hard else rng.loguniform(0.08, 0.5)
+    separation = meta.sep * rng.loguniform(0.02, 0.2) if meta.hard else rng.loguniform(0.08, 0.5)
     if kind == "position":
         # Identical motif; only its exact location identifies the class.
         positions = torch.linspace(1, length - 2, k, device=rng.device).round().long()

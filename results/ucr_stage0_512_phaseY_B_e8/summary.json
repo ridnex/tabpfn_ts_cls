@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8928758698118631,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8936885267786533,
+    "wins": 68,
+    "losses": 19,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.189
+      ],
+      [
+        "EthanolLevel",
+        -0.09
+      ],
+      [
+        "Beef",
+        -0.047
+      ],
+      [
+        "SmoothSubspace",
+        -0.034
+      ],
+      [
+        "Ham",
+        -0.028
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.236
+      ],
+      [
+        "ToeSegmentation2",
+        0.257
+      ],
+      [
+        "OSULeaf",
+        0.297
+      ],
+      [
+        "ToeSegmentation1",
+        0.362
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8928758698118632,
+    "wins": 78,
+    "losses": 9,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.066
+      ],
+      [
+        "SmoothSubspace",
+        -0.022
+      ],
+      [
+        "PowerCons",
+        -0.011
+      ],
+      [
+        "BeetleFly",
+        -0.01
+      ],
+      [
+        "MedicalImages",
+        -0.009
+      ]
+    ],
+    "best": [
+      [
+        "ScreenType",
+        0.129
+      ],
+      [
+        "OSULeaf",
+        0.132
+      ],
+      [
+        "InlineSkate",
+        0.17
+      ],
+      [
+        "CinCECGTorso",
+        0.197
+      ],
+      [
+        "EthanolLevel",
+        0.327
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8928758698118632,
+    "wins": 34,
+    "losses": 54,
+    "worst": [
+      [
+        "RefrigerationDevices",
+        -0.086
+      ],
+      [
+        "ACSF1",
+        -0.047
+      ],
+      [
+        "Car",
+        -0.033
+      ],
+      [
+        "MedicalImages",
+        -0.028
+      ],
+      [
+        "Herring",
+        -0.027
+      ]
+    ],
+    "best": [
+      [
+        "OliveOil",
+        0.023
+      ],
+      [
+        "PowerCons",
+        0.023
+      ],
+      [
+        "SemgHandMovementCh2",
+        0.025
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "CinCECGTorso",
+        0.115
+      ]
+    ]
+  }
+}

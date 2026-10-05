@@ -128,12 +128,12 @@ def generate_hard(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
         for k in range(K):
             rows_k = rows_all[labels == k]
             if len(rows_k):
-                amp = rng.uniform(0.3, 1.2) * (1 if rng.bernoulli(0.5) else -1)
+                amp = meta.sep * rng.uniform(0.3, 1.2) * (1 if rng.bernoulli(0.5) else -1)
                 _place(x, rows_k, random_motif(width(), rng), amp, L, rng, fixed_pos)
     elif mode == "shared":
         # Enough pool motifs that every class gets a distinct non-empty subset.
         n_pool = max(rng.randint(2, 4), math.ceil(math.log2(K + 1)))
-        pool = [(random_motif(width(), rng), rng.uniform(0.3, 1.2)) for _ in range(n_pool)]
+        pool = [(random_motif(width(), rng), meta.sep * rng.uniform(0.3, 1.2)) for _ in range(n_pool)]
         order = (rng.perm(2 ** n_pool - 1) + 1).tolist()
         for k in range(K):
             rows_k = rows_all[labels == k]
@@ -145,7 +145,7 @@ def generate_hard(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
         w0 = width()
         base = random_motif(w0, rng)
         amp = rng.uniform(0.4, 1.2)
-        sep = rng.loguniform(0.1, 0.5)
+        sep = min(0.9, meta.sep * rng.loguniform(0.1, 0.5))
         stretch = torch.linspace(1 - sep, 1 + sep, K, device=rng.device)[rng.perm(K)]
         for k in range(K):
             rows_k = rows_all[labels == k]
@@ -158,4 +158,4 @@ def generate_hard(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     for _ in range(rng.randint(0, 2)):  # distractors shared by all classes
         w = width()
         _place(x, rows_all, random_motif(w, rng), rng.uniform(0.3, 1.2), L, rng, False)
-    return x + rng.uniform(0.1, 0.6) * rng.randn(R, L)
+    return x + meta.noise * rng.uniform(0.1, 0.6) * rng.randn(R, L)

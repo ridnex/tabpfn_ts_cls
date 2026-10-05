@@ -22,7 +22,7 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     dev = rng.device
     waves = torch.tensor(BASE_WAVES, device=dev)  # (5, 3)
     waves = waves * torch.exp(0.2 * rng.randn(5, 3))  # a new "patient type" per dataset
-    sep = rng.loguniform(0.05, 0.6)
+    sep = meta.sep * rng.loguniform(0.05, 0.6)
     waves_k = waves.expand(K, 5, 3).clone()
     for k in range(K):
         for j in rng.perm(5)[: rng.randint(1, 2)].tolist():
@@ -44,4 +44,4 @@ def generate(meta: Meta, labels: torch.Tensor, rng: Rng) -> torch.Tensor:
     wander = rng.uniform(0, 0.3) * torch.sin(
         2 * math.pi * rng.uniform(0.2, 1.5) * t / L + 2 * math.pi * rng.rand(R, 1))
     amp = torch.exp(0.15 * rng.randn(R, 1))
-    return amp * x + wander + rng.loguniform(0.005, 0.08) * rng.randn(R, L)
+    return amp * x + wander + meta.noise * rng.loguniform(0.005, 0.08) * rng.randn(R, L)

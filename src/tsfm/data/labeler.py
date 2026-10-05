@@ -96,5 +96,5 @@ def generate_with_labels(meta: Meta, rng: Rng) -> tuple[torch.Tensor, torch.Tens
     else:
         # Argmax of K random projections: classes need not be ordinal.
         y = (feats @ rng.randn(feats.shape[1], K)).argmax(1)
-    x = x + rng.uniform(0.02, 0.3) * rng.randn(R, L)
+    x = x + (meta.noise if meta.hard else 1.0) * rng.uniform(0.02, 0.3) * rng.randn(R, L)
     return x, y

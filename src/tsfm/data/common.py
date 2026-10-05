@@ -28,6 +28,9 @@ class DataConfig:
     warp_prob: float = 0.0  # smooth random time-warp per series
     background_prob: float = 0.0  # add a random unlabeled series on top
     znorm_prob: float = 0.0  # per-series z-normalisation (UCR convention)
+    # Run Y: scale class separation / noise in the hard generators (1.0 = Stage 0 data).
+    sep_mult: float = 1.0
+    noise_mult: float = 1.0
 
 
 @dataclass
@@ -89,6 +92,8 @@ class Meta:
     n_classes: int
     class_probs: torch.Tensor  # (K,)
     hard: bool = False
+    sep: float = 1.0  # class-separation multiplier (hard mode)
+    noise: float = 1.0  # noise multiplier (hard mode)
 
 
 def sample_meta(cfg: DataConfig, rng: Rng) -> Meta:
@@ -109,7 +114,7 @@ def sample_meta(cfg: DataConfig, rng: Rng) -> Meta:
         p = 0.9 * p + 0.1 / k  # no class vanishes
     else:
         p = torch.full((k,), 1.0 / k, device=rng.device)
-    return Meta(rows, length, k, p, cfg.hard)
+    return Meta(rows, length, k, p, cfg.hard, cfg.sep_mult, cfg.noise_mult)
 
 
 def sample_labels(meta: Meta, rng: Rng) -> torch.Tensor:

@@ -29,7 +29,6 @@ from tsfm.model.tspfn import load_finetuned, load_tspfn
 from tsfm.train import task_loss
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "data_check"
 
 
 def rocket_acc(task) -> float:
@@ -52,10 +51,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/stage0_512_A.yaml")
     p.add_argument("--n", type=int, default=32)
+    p.add_argument("--sep", type=float, default=None, help="override data.sep_mult")
+    p.add_argument("--noise", type=float, default=None, help="override data.noise_mult")
+    p.add_argument("--out", default="results/data_check")
     args = p.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
+    out = ROOT / args.out
+    out.mkdir(parents=True, exist_ok=True)
     cfg = yaml.safe_load((ROOT / args.config).read_text())
     data = dict(cfg["data"])
+    if args.sep is not None:
+        data["sep_mult"] = args.sep
+    if args.noise is not None:
+        data["noise_mult"] = args.noise
+    print(f"[data] sep_mult={data.get('sep_mult', 1.0)} noise_mult={data.get('noise_mult', 1.0)}", flush=True)
     families = list(data.pop("generators"))
 
     models = {
@@ -65,7 +73,7 @@ def main():
     }
     perf = PerformanceOptions(use_chunkwise_inference=True)
     cols = ["family", "task", "n_classes", "rows", "length"] + list(models) + ["rocket"]
-    f = (OUT / "rows.csv").open("w", newline="")
+    f = (out / "rows.csv").open("w", newline="")
     w = csv.DictWriter(f, cols)
     w.writeheader()
     summary = {}
@@ -101,7 +109,7 @@ def main():
         lines.append(f"| {fam} | " + " | ".join(f"{mu[k]:.3f}" for k in keys)
                      + f" | {gap:+.3f} | {verdict} |")
     text = "\n".join(lines)
-    (OUT / "report.md").write_text(text + "\n")
+    (out / "report.md").write_text(text + "\n")
     print(text, flush=True)
 
 
