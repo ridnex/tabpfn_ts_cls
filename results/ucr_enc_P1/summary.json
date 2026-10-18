@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8578695214253819,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8593342895691691,
+    "wins": 50,
+    "losses": 38,
+    "worst": [
+      [
+        "EthanolLevel",
+        -0.553
+      ],
+      [
+        "Wine",
+        -0.411
+      ],
+      [
+        "ACSF1",
+        -0.327
+      ],
+      [
+        "OliveOil",
+        -0.252
+      ],
+      [
+        "ChlorineConcentration",
+        -0.206
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.22
+      ],
+      [
+        "ToeSegmentation2",
+        0.225
+      ],
+      [
+        "OSULeaf",
+        0.275
+      ],
+      [
+        "ToeSegmentation1",
+        0.359
+      ],
+      [
+        "ShapeletSim",
+        0.505
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8578695214253819,
+    "wins": 61,
+    "losses": 26,
+    "worst": [
+      [
+        "Wine",
+        -0.365
+      ],
+      [
+        "ACSF1",
+        -0.32
+      ],
+      [
+        "OliveOil",
+        -0.148
+      ],
+      [
+        "EthanolLevel",
+        -0.136
+      ],
+      [
+        "ChlorineConcentration",
+        -0.084
+      ]
+    ],
+    "best": [
+      [
+        "TwoLeadECG",
+        0.088
+      ],
+      [
+        "Lightning2",
+        0.09
+      ],
+      [
+        "ScreenType",
+        0.096
+      ],
+      [
+        "InlineSkate",
+        0.104
+      ],
+      [
+        "OSULeaf",
+        0.11
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8578695214253819,
+    "wins": 15,
+    "losses": 75,
+    "worst": [
+      [
+        "EthanolLevel",
+        -0.462
+      ],
+      [
+        "ACSF1",
+        -0.423
+      ],
+      [
+        "Wine",
+        -0.414
+      ],
+      [
+        "OliveOil",
+        -0.227
+      ],
+      [
+        "CinCECGTorso",
+        -0.126
+      ]
+    ],
+    "best": [
+      [
+        "DistalPhalanxOutlineCorrect",
+        0.009
+      ],
+      [
+        "SemgHandMovementCh2",
+        0.01
+      ],
+      [
+        "InsectEPGRegularTrain",
+        0.015
+      ],
+      [
+        "Lightning2",
+        0.034
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ]
+    ]
+  }
+}

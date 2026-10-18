@@ -1,0 +1,18 @@
+# Encoder P2 (polish): encoder 1e-4 + Stage 3, label embedding, decoder 1e-5; PFN loss.
+name: enc_P2
+phase: P2
+init: runs/enc_P1/best.pt
+encoder: {patch_len: 16, stride: 8, row_chunk: 1024}
+data:
+  generators: {shapes: 1.0, signals: 1.0, labeler: 1.0, sensitive: 1.0, spectro: 1.0, ecg: 1.0, outline: 1.0}
+  hard: true
+  sep_mult: 3.0
+  noise_mult: 0.3
+  width: 1024
+  max_cells: 2100000
+  max_series_cells: 2000000
+  warp_prob: 0.3
+  background_prob: 0.3
+  znorm_prob: 0.7
+train: {steps: 20000, lr_encoder: 1.0e-4, lr_icl: 1.0e-5, batch: 8, warmup_frac: 0.05, weight_decay: 0.01,
+        clip: 1.0, ema: 0.999, log_every: 50, val_every: 500, val_size: 256, val_seed: 12345, seed: 12}

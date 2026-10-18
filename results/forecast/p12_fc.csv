@@ -1,0 +1,5 @@
+timestamp,method,tag,status,mse,mae,n_ctx,members,k_own,k_oth,n_test_patients,n_test_queries,n_features,feature_time,tabpfn_time,total_time,gpu_name,host,notes
+2026-10-14T14:20:41+00:00,interval,smoke,ok,0.004618085691403655,0.03610442401087046,2000,1,64,64,99,18878,183,9.199924295768142,28.674908008426428,46.166136087849736,Tesla V100-SXM2-32GB,gpu609-07,anchor=0.5
+2026-10-14T14:21:39+00:00,tabpfn_ts,smoke,ok,0.013094093908255824,0.05927279730310131,,,,,49,9138,,,52.35207778401673,57.220527017489076,Tesla V100-SXM2-32GB,gpu609-07,ckpt=tabpfn-v3-regressor-v3_20260506_timeseries.ckpt output=median; mean-output MSE 13.928e-3 MAE 6.822e-2; LOCF fallback patients 0
+2026-10-14T15:06:07+00:00,tabpfn_ts,,ok,0.013996226650367344,0.06342116045848882,,,,,2396,474193,,,2450.336253086105,2462.6729024592787,Tesla V100-SXM2-32GB,gpu213-06,ckpt=tabpfn-v3-regressor-v3_20260506_timeseries.ckpt output=median; mean-output MSE 15.377e-3 MAE 7.510e-2; LOCF fallback patients 0
+2026-10-14T18:25:59+00:00,interval,,ok,0.004910669436572126,0.03445427467346757,16000,4,256,256,2396,474193,567,178.263392386958,14239.785037260503,14454.51500201039,Tesla V100-SXM2-32GB,gpu609-06,anchor=0.5

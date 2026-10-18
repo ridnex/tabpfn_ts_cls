@@ -1,0 +1,3 @@
+timestamp,dataset,method,status,n_train,n_test,n_channels,length,length_used,n_features,n_classes,missing_frac,f1_macro,accuracy,balanced_accuracy,auroc,auprc,feature_time,tabpfn_time,total_time,n_estimators,gpu_name,host,notes
+2026-10-07T12:42:12+00:00,Physionet2012,stage0_miss_full,failed,3997,3993,37,203,203,,2,0.9422,,,,,,,,35.8,,Tesla V100-SXM2-32GB,gpu214-18,RuntimeError: Tensors must have same number of dimensions: got 3 and 2
+2026-10-07T12:44:37+00:00,Physionet2012,stage0_miss_full,ok,3997,3993,37,203,203,7215,2,0.9422,0.5767586474931986,0.8677685950413223,0.5623802302868305,0.8460820396833555,0.49376646398567714,211.79458435997367,4591.240330543369,4811.6,8,Tesla V100-SXM2-32GB,gpu214-18,"stage0 train-free 16 filters/channel, diff 0.5, miss=full, bf16=True"

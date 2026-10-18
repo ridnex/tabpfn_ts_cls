@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.9015954754477423,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.9019772768040386,
+    "wins": 70,
+    "losses": 16,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.18
+      ],
+      [
+        "EthanolLevel",
+        -0.087
+      ],
+      [
+        "Beef",
+        -0.031
+      ],
+      [
+        "PowerCons",
+        -0.025
+      ],
+      [
+        "Ham",
+        -0.021
+      ]
+    ],
+    "best": [
+      [
+        "ToeSegmentation2",
+        0.266
+      ],
+      [
+        "InlineSkate",
+        0.283
+      ],
+      [
+        "OSULeaf",
+        0.336
+      ],
+      [
+        "ToeSegmentation1",
+        0.365
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.9015954754477427,
+    "wins": 82,
+    "losses": 6,
+    "worst": [
+      [
+        "ChlorineConcentration",
+        -0.057
+      ],
+      [
+        "PowerCons",
+        -0.017
+      ],
+      [
+        "Earthquakes",
+        -0.005
+      ],
+      [
+        "DistalPhalanxOutlineAgeGroup",
+        -0.004
+      ],
+      [
+        "SmoothSubspace",
+        -0.003
+      ]
+    ],
+    "best": [
+      [
+        "Rock",
+        0.153
+      ],
+      [
+        "OSULeaf",
+        0.171
+      ],
+      [
+        "CinCECGTorso",
+        0.212
+      ],
+      [
+        "InlineSkate",
+        0.269
+      ],
+      [
+        "EthanolLevel",
+        0.331
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.9015954754477427,
+    "wins": 52,
+    "losses": 36,
+    "worst": [
+      [
+        "Lightning2",
+        -0.048
+      ],
+      [
+        "RefrigerationDevices",
+        -0.036
+      ],
+      [
+        "ACSF1",
+        -0.027
+      ],
+      [
+        "MiddlePhalanxOutlineAgeGroup",
+        -0.02
+      ],
+      [
+        "FaceFour",
+        -0.02
+      ]
+    ],
+    "best": [
+      [
+        "Beef",
+        0.036
+      ],
+      [
+        "Rock",
+        0.051
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ],
+      [
+        "InlineSkate",
+        0.112
+      ],
+      [
+        "CinCECGTorso",
+        0.13
+      ]
+    ]
+  }
+}

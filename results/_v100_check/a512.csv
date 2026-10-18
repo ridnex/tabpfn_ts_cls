@@ -1,0 +1,4 @@
+timestamp,dataset,ucr_type,resample,n_train,n_test,series_length,n_classes,accuracy,balanced_accuracy,predict_time,total_time,ckpt,tag,gpu_name,host,notes,temporal_gates
+2026-10-07T20:20:48+00:00,Coffee,Spectro,0,28,28,286,2,1.0,1.0,1.394,1.394,/ibex/user/zharkyy/tabpfn_ts_cls/runs/stage0_A512x4_init/best.pt,v100chk,Tesla V100-SXM2-32GB,gpu214-10,"8 estimator(s), stage0 column+class shuffles + member seeds",[]
+2026-10-07T20:20:49+00:00,Wine,Spectro,0,57,54,234,2,0.7777777777777778,0.7777777777777777,1.208,1.208,/ibex/user/zharkyy/tabpfn_ts_cls/runs/stage0_A512x4_init/best.pt,v100chk,Tesla V100-SXM2-32GB,gpu214-10,"8 estimator(s), stage0 column+class shuffles + member seeds",[]
+2026-10-07T20:20:51+00:00,GunPoint,Motion,0,50,150,150,2,0.9933333333333333,0.9932432432432432,1.818,1.818,/ibex/user/zharkyy/tabpfn_ts_cls/runs/stage0_A512x4_init/best.pt,v100chk,Tesla V100-SXM2-32GB,gpu214-10,"8 estimator(s), stage0 column+class shuffles + member seeds",[]

@@ -21,6 +21,7 @@ import yaml
 from tabpfn.architectures.interface import PerformanceOptions
 from tabpfn.errors import is_oom_error
 
+from tsfm.amp import amp_dtype
 from tsfm.data.common import DataConfig, Task
 from tsfm.data.sampler import TaskSampler
 from tsfm.model.tspfn import DEFAULT_BASE_CKPT, load_tspfn
@@ -32,7 +33,7 @@ def task_loss(model, task: Task, perf: PerformanceOptions) -> tuple[torch.Tensor
     """PFN loss: train rows are context, cross-entropy on test rows."""
     x = torch.cat([task.x_train, task.x_test])[:, None, :]  # (R, 1, L)
     y = task.y_train.float()
-    with torch.autocast("cuda", dtype=torch.bfloat16):
+    with torch.autocast("cuda", dtype=amp_dtype()):
         logits = model(x, y, performance_options=perf)  # (M, 1, max_classes)
     logits = logits[:, 0, : task.n_classes].float()
     loss = F.cross_entropy(logits, task.y_test)

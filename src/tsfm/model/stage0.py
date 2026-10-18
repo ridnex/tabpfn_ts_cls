@@ -44,10 +44,16 @@ class Stage0(nn.Module):
         tau: float = 0.1,
         seed: int = 0,
         row_chunk: int = 256,
+        stats: tuple[int, ...] | None = None,
+        diff_frac: float = 0.0,
     ):
         super().__init__()
         self.n_random, self.n_trainable = n_random, n_trainable
         self.kernel_size, self.tau, self.row_chunk = kernel_size, tau, row_chunk
+        # Kept stats (indices into PPV, MPV, MIPV, LSPV); None = all four.
+        self.stats = list(stats) if stats is not None else list(range(N_STATS))
+        # Share of random filters applied to the first difference (MultiRocket's second view).
+        self.n_diff = int(round(diff_frac * n_random))
         n = n_random + n_trainable
         g = torch.Generator().manual_seed(seed)
         w = torch.randn(n, kernel_size, generator=g)
@@ -64,7 +70,7 @@ class Stage0(nn.Module):
 
     @property
     def n_columns(self) -> int:
-        return (self.n_random + self.n_trainable) * N_STATS
+        return (self.n_random + self.n_trainable) * len(self.stats)
 
     def _scores_to_stats(self, s: torch.Tensor) -> torch.Tensor:
         """(N, F, L) scores -> (N, F, 4) stats."""
@@ -98,21 +104,31 @@ class Stage0(nn.Module):
             x = x_RBL.float()
             # Standardise with train-row statistics of this dataset only: keeps
             # relative amplitude between rows, removes the dataset's own scale.
-            ref = x[:num_train] if num_train > 0 else x
-            x = (x - ref.mean()) / ref.std().clamp_min(1e-6)
-            x = torch.nan_to_num(x).permute(1, 0, 2).reshape(B * R, 1, L)
+            def standardise(v):
+                ref = v[:num_train] if num_train > 0 else v
+                v = (v - ref.mean()) / ref.std().clamp_min(1e-6)
+                return torch.nan_to_num(v).permute(1, 0, 2).reshape(B * R, 1, L)
+
+            dx = standardise(F.pad(x.diff(dim=-1), (1, 0))) if self.n_diff else None
+            x = standardise(x)
+            nd = self.n_diff
 
             chunks = []
             for i in range(0, B * R, self.row_chunk):
                 xc = x[i : i + self.row_chunk]
                 with torch.no_grad():
-                    rand = self._bank(xc, self.w_random, self.b_random, self.log2_dil_random)
+                    rand = self._bank(xc, self.w_random[nd:], self.b_random[nd:],
+                                      self.log2_dil_random[nd:])
+                    if nd:
+                        rand_d = self._bank(dx[i : i + self.row_chunk], self.w_random[:nd],
+                                            self.b_random[:nd], self.log2_dil_random[:nd])
+                        rand = torch.cat([rand_d, rand], 1)
                 bank = (self.w_trainable, self.b_trainable, self.log2_dil_trainable)
                 if self.training and torch.is_grad_enabled():
                     train = torch.utils.checkpoint.checkpoint(
                         self._bank, xc, *bank, use_reentrant=False)
                 else:
                     train = self._bank(xc, *bank)
-                chunks.append(torch.cat([rand, train], 1).flatten(1))  # filter-major
+                chunks.append(torch.cat([rand, train], 1)[..., self.stats].flatten(1))  # filter-major
             feats = torch.cat(chunks)
         return feats.view(B, R, -1).permute(1, 0, 2)

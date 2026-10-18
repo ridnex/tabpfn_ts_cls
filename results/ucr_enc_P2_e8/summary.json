@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8698281975448722,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8436520460465042,
+    "ours": 0.8712856409737972,
+    "wins": 52,
+    "losses": 35,
+    "worst": [
+      [
+        "EthanolLevel",
+        -0.463
+      ],
+      [
+        "ChlorineConcentration",
+        -0.237
+      ],
+      [
+        "ACSF1",
+        -0.172
+      ],
+      [
+        "Wine",
+        -0.151
+      ],
+      [
+        "Beef",
+        -0.127
+      ]
+    ],
+    "best": [
+      [
+        "LargeKitchenAppliances",
+        0.222
+      ],
+      [
+        "ToeSegmentation2",
+        0.262
+      ],
+      [
+        "OSULeaf",
+        0.296
+      ],
+      [
+        "ToeSegmentation1",
+        0.377
+      ],
+      [
+        "ShapeletSim",
+        0.506
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.8526048866419857,
+    "ours": 0.8698281975448722,
+    "wins": 60,
+    "losses": 27,
+    "worst": [
+      [
+        "ACSF1",
+        -0.165
+      ],
+      [
+        "ChlorineConcentration",
+        -0.114
+      ],
+      [
+        "Wine",
+        -0.105
+      ],
+      [
+        "Ham",
+        -0.055
+      ],
+      [
+        "PowerCons",
+        -0.049
+      ]
+    ],
+    "best": [
+      [
+        "TwoLeadECG",
+        0.103
+      ],
+      [
+        "Haptics",
+        0.105
+      ],
+      [
+        "ScreenType",
+        0.106
+      ],
+      [
+        "InlineSkate",
+        0.109
+      ],
+      [
+        "OSULeaf",
+        0.131
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.8954022476613442,
+    "ours": 0.8698281975448722,
+    "wins": 18,
+    "losses": 70,
+    "worst": [
+      [
+        "EthanolLevel",
+        -0.372
+      ],
+      [
+        "ACSF1",
+        -0.268
+      ],
+      [
+        "Wine",
+        -0.153
+      ],
+      [
+        "OliveOil",
+        -0.097
+      ],
+      [
+        "FaceFour",
+        -0.089
+      ]
+    ],
+    "best": [
+      [
+        "ToeSegmentation1",
+        0.017
+      ],
+      [
+        "BeetleFly",
+        0.033
+      ],
+      [
+        "Worms",
+        0.039
+      ],
+      [
+        "Lightning2",
+        0.04
+      ],
+      [
+        "InsectEPGSmallTrain",
+        0.071
+      ]
+    ]
+  }
+}

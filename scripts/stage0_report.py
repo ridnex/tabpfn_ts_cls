@@ -48,7 +48,9 @@ def main():
              "| vs | common | theirs | ours | Δ | win | loss | tie |", "|---|---|---|---|---|---|---|---|"]
     summary = {"mean_accuracy": float(np.mean(list(ours.values()))), "datasets": len(ours)}
     for name, pats in REFS.items():
-        ref, _, _ = load(pats)
+        _, ref_raw, _ = load(pats)  # matched: only the resamples this run has per dataset
+        ref = {d: float(np.mean([v[r] for r in raw[d] if r in v])) for d, v in ref_raw.items()
+               if d in raw and any(r in v for r in raw[d])}
         common = sorted(set(ours) & set(ref))
         if not common:
             continue

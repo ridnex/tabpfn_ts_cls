@@ -1,0 +1,157 @@
+{
+  "mean_accuracy": 0.8582600458321538,
+  "datasets": 92,
+  "flat": {
+    "common": 90,
+    "theirs": 0.8339153221931639,
+    "ours": 0.8572964552590546,
+    "wins": 64,
+    "losses": 14,
+    "worst": [
+      [
+        "BeetleFly",
+        -0.15
+      ],
+      [
+        "SonyAIBORobotSurface1",
+        -0.04
+      ],
+      [
+        "FordB",
+        -0.037
+      ],
+      [
+        "OliveOil",
+        -0.033
+      ],
+      [
+        "ChlorineConcentration",
+        -0.02
+      ]
+    ],
+    "best": [
+      [
+        "OSULeaf",
+        0.103
+      ],
+      [
+        "Trace",
+        0.12
+      ],
+      [
+        "SemgHandMovementCh2",
+        0.14
+      ],
+      [
+        "ToeSegmentation2",
+        0.146
+      ],
+      [
+        "ToeSegmentation1",
+        0.237
+      ]
+    ]
+  },
+  "stage1b_w32": {
+    "common": 92,
+    "theirs": 0.838806812705484,
+    "ours": 0.858260045832154,
+    "wins": 59,
+    "losses": 21,
+    "worst": [
+      [
+        "ShapeletSim",
+        -0.461
+      ],
+      [
+        "Worms",
+        -0.234
+      ],
+      [
+        "LargeKitchenAppliances",
+        -0.184
+      ],
+      [
+        "HouseTwenty",
+        -0.134
+      ],
+      [
+        "SonyAIBORobotSurface1",
+        -0.131
+      ]
+    ],
+    "best": [
+      [
+        "ECGFiveDays",
+        0.185
+      ],
+      [
+        "CinCECGTorso",
+        0.186
+      ],
+      [
+        "TwoLeadECG",
+        0.196
+      ],
+      [
+        "Wine",
+        0.278
+      ],
+      [
+        "EthanolLevel",
+        0.39
+      ]
+    ]
+  },
+  "rocketpfn": {
+    "common": 92,
+    "theirs": 0.885217970568917,
+    "ours": 0.858260045832154,
+    "wins": 29,
+    "losses": 54,
+    "worst": [
+      [
+        "ShapeletSim",
+        -0.522
+      ],
+      [
+        "OSULeaf",
+        -0.306
+      ],
+      [
+        "Worms",
+        -0.247
+      ],
+      [
+        "LargeKitchenAppliances",
+        -0.216
+      ],
+      [
+        "InlineSkate",
+        -0.158
+      ]
+    ],
+    "best": [
+      [
+        "OliveOil",
+        0.067
+      ],
+      [
+        "SemgHandMovementCh2",
+        0.069
+      ],
+      [
+        "CinCECGTorso",
+        0.099
+      ],
+      [
+        "EthanolLevel",
+        0.1
+      ],
+      [
+        "ChlorineConcentration",
+        0.201
+      ]
+    ]
+  }
+}

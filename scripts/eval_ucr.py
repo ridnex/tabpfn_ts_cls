@@ -57,6 +57,8 @@ def main() -> int:
     p.add_argument("--resample", type=int, default=0)
     p.add_argument("--n-estimators", type=int, default=1,
                    help=">1 averages time-safe views (shifts/scalings), never feature shuffles")
+    p.add_argument("--member-seeds", action="store_true",
+                   help="Stage 0: each estimator draws its own random filter bank")
     p.add_argument("--out", default=None)
     p.add_argument("--only", default=None)
     args = p.parse_args()
@@ -82,7 +84,7 @@ def main() -> int:
     if args.baseline and args.n_estimators != 1:
         raise ValueError("Baseline requires one estimator")
     model = load_tspfn(None) if args.baseline else load_finetuned(ckpt)
-    clf = TSPFNClassifier(model, n_estimators=args.n_estimators)
+    clf = TSPFNClassifier(model, n_estimators=args.n_estimators, member_seeds=args.member_seeds)
     gates = json.dumps(model.temporal.gates.detach().cpu().tolist()) if model.temporal is not None else "[]"
     gpu = torch.cuda.get_device_name(0)
     host = socket.gethostname()
@@ -119,7 +121,9 @@ def main() -> int:
                 "ckpt": "pretrained" if args.baseline else str(ckpt), "tag": args.tag, "gpu_name": gpu, "host": host,
                 "temporal_gates": gates,
                 "notes": f"{args.n_estimators} estimator(s), "
-                         + ("stage0 column+class shuffles" if model.stage0 is not None
+                         + ("stage0 column+class shuffles" + (" + member seeds" if args.member_seeds else "")
+                            if model.stage0 is not None
+                            else "encoder, class shuffles" if model.encoder is not None
                             else "time-safe views, no feature shuffling"),
             }
             append_row(out_path, row)

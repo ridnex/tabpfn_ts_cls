@@ -17,6 +17,8 @@ from tabpfn.architectures.interface import PerformanceOptions
 from tabpfn.architectures.tabpfn_v3 import TabPFNV3
 from tabpfn.preprocessing.torch.torch_standard_scaler import TorchStandardScaler
 
+from tsfm.amp import amp_dtype
+from tsfm.model.encoder import PatchEncoder
 from tsfm.model.stage0 import Stage0
 from tsfm.model.stage1b import Stage1b
 from tsfm.model.parallel import TemporalBranch, aggregate_parallel
@@ -41,8 +43,15 @@ class TabPFNV3TS(TabPFNV3):
     """TabPFN-3 + Stage 1b. `stage1b=None` gives the unmodified model."""
 
     def __init__(self, *, stage1b: dict[str, Any] | None = None, temporal=None,
-                 stage0: dict[str, Any] | None = None, **kwargs):
+                 stage0: dict[str, Any] | None = None, encoder: dict[str, Any] | None = None,
+                 **kwargs):
         super().__init__(**kwargs)
+        # Encoder replaces Stages 0-2: raw series -> 4 CLS vectors -> Stage 3 (ICL).
+        self.encoder_cfg = dict(encoder) if encoder else None
+        self.encoder = (PatchEncoder(self.column_aggregator, self.config.embed_dim,
+                                     **self.encoder_cfg) if self.encoder_cfg else None)
+        if self.encoder is not None and (stage0 or stage1b or temporal is not None):
+            raise ValueError("The encoder is tested alone, without Stage 0/1b or the parallel branch")
         # Stage 0 replaces the raw series with fixed-width pattern features.
         self.stage0_cfg = dict(stage0) if stage0 else None
         self.stage0 = Stage0(**self.stage0_cfg) if self.stage0_cfg else None
@@ -72,6 +81,18 @@ class TabPFNV3TS(TabPFNV3):
             num_train = 0 if y is None else y.shape[0]
             x = self.stage0(x, num_train)
         return super().forward(x, y, **kwargs)
+
+    def _stages_0_to_2(self, x_RiBC, y, *, performance_options, return_inducing_hidden,
+                       kv_cache, x_is_test_only):
+        if self.encoder is None:
+            return super()._stages_0_to_2(
+                x_RiBC, y, performance_options=performance_options,
+                return_inducing_hidden=return_inducing_hidden, kv_cache=kv_cache,
+                x_is_test_only=x_is_test_only)
+        assert kv_cache is None or kv_cache.is_empty(), "encoder path has no KV cache"
+        out = self.encoder(x_RiBC, y.shape[0],
+                           recompute=bool(performance_options.force_recompute_layer))
+        return out, None, {}
 
     def _process_row_chunk(
         self,
@@ -126,7 +147,7 @@ def load_tspfn(
     stage1b: dict[str, Any] | None,
     base_ckpt: str | Path = DEFAULT_BASE_CKPT,
     finetuned_ckpt: str | Path | None = None,
-    *, temporal=None, stage0=None,
+    *, temporal=None, stage0=None, encoder=None,
 ) -> TabPFNV3TS:
     """Build TabPFNV3TS from the official checkpoint, optionally apply finetuned weights."""
     from tabpfn.model_loading import load_model
@@ -134,11 +155,13 @@ def load_tspfn(
     base, _, config, _ = load_model(path=Path(base_ckpt))
     model = TabPFNV3TS(
         config=config, task_type=base.task_type, n_out=base.n_out, stage1b=stage1b,
-        temporal=temporal, stage0=stage0,
+        temporal=temporal, stage0=stage0, encoder=encoder,
     )
     missing, unexpected = model.load_state_dict(base.state_dict(), strict=False)
     assert not unexpected, unexpected
-    assert all(k.startswith(("stage1b.", "temporal.", "stage0.")) for k in missing), missing
+    assert all(k.startswith(("stage1b.", "temporal.", "stage0.", "encoder.")) for k in missing), missing
+    if model.encoder is not None:  # start the aggregator as the pretrained Stage 2
+        model.encoder.aggregator.load_state_dict(model.column_aggregator.state_dict())
     if finetuned_ckpt is not None:
         state = torch.load(finetuned_ckpt, map_location="cpu", weights_only=False)
         model.load_state_dict(state["model"])
@@ -149,7 +172,8 @@ def load_finetuned(path: str | Path) -> TabPFNV3TS:
     """Load a checkpoint written by train.py (it records its own Stage 1b config)."""
     state = torch.load(path, map_location="cpu", weights_only=False)
     return load_tspfn(state.get("stage1b"), state["base_ckpt"], path,
-                      temporal=state.get("temporal"), stage0=state.get("stage0"))
+                      temporal=state.get("temporal"), stage0=state.get("stage0"),
+                      encoder=state.get("encoder"))
 
 
 def ts_ensemble_members(n: int) -> list[tuple[int, float]]:
@@ -169,10 +193,14 @@ class TSPFNClassifier:
     same path as training. `n_estimators > 1` averages over time-safe views.
     """
 
-    def __init__(self, model: TabPFNV3TS, device: str = "cuda", n_estimators: int = 1):
+    def __init__(self, model: TabPFNV3TS, device: str = "cuda", n_estimators: int = 1,
+                 member_seeds: bool = False):
         self.model = model.to(device).eval()
         self.device = device
         self.n_estimators = n_estimators
+        # Stage 0 only: each member > 0 draws its own random filter bank (seed + i).
+        self.member_seeds = member_seeds
+        self._banks: dict[int, Stage0] = {}
         if model.temporal is not None and n_estimators != 1:
             raise ValueError("Parallel experiment requires one estimator and no augmentation")
 
@@ -190,11 +218,13 @@ class TSPFNClassifier:
         perf = PerformanceOptions(use_chunkwise_inference=True)
         if self.model.stage0 is not None:
             return self._predict_proba_stage0(x0, y, perf)
+        if self.model.encoder is not None:
+            return self._predict_proba_encoder(x0, y, perf)
         probas = []
         for shift, scale in ts_ensemble_members(self.n_estimators):
             # Roll keeps every value; train and test rows get the same view.
             x = torch.roll(x0, shifts=shift, dims=-1) * scale if (shift or scale != 1.0) else x0
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=self.device == "cuda"):
+            with torch.autocast("cuda", dtype=amp_dtype(), enabled=self.device == "cuda"):
                 logits = self.model(x, y, performance_options=perf)
             logits = logits[:, 0, : len(self.classes_)].float()
             probas.append(torch.softmax(logits, -1))
@@ -205,22 +235,43 @@ class TSPFNClassifier:
 
         Stage 0 columns are pattern features, not timesteps, so TabPFN's own
         ensemble trick (feature + class permutation) is safe. Member 0 is the
-        identity, so n_estimators=1 matches the single-pass result.
+        identity, so n_estimators=1 matches the single-pass result. With
+        `member_seeds`, members > 0 also use a fresh random filter bank.
         """
-        feats = self.model.stage0(x0, y.shape[0])
+        feats0 = self.model.stage0(x0, y.shape[0])
         n_cls = len(self.classes_)
         rng = np.random.default_rng(0)
         probas = []
         for i in range(self.n_estimators):
+            feats = feats0 if (i == 0 or not self.member_seeds) else self._bank(i)(x0, y.shape[0])
             col = np.arange(feats.shape[-1]) if i == 0 else rng.permutation(feats.shape[-1])
             cls = np.arange(n_cls) if i == 0 else rng.permutation(n_cls)
             y_i = torch.from_numpy(cls).to(self.device)[y.long()].float()
             x_i = feats[..., torch.from_numpy(col).to(self.device)]
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=self.device == "cuda"):
+            with torch.autocast("cuda", dtype=amp_dtype(), enabled=self.device == "cuda"):
                 logits = TabPFNV3.forward(self.model, x_i, y_i, performance_options=perf)
             p = torch.softmax(logits[:, 0, :n_cls].float(), -1)
             probas.append(p[:, torch.from_numpy(cls).to(self.device)])  # back to original ids
         return torch.stack(probas).mean(0).cpu().numpy()
+
+    def _predict_proba_encoder(self, x0, y, perf) -> np.ndarray:
+        """Members differ by class-id permutation only (no columns to shuffle)."""
+        n_cls = len(self.classes_)
+        rng = np.random.default_rng(0)
+        probas = []
+        for i in range(self.n_estimators):
+            cls = torch.from_numpy(np.arange(n_cls) if i == 0 else rng.permutation(n_cls)).to(self.device)
+            with torch.autocast("cuda", dtype=amp_dtype(), enabled=self.device == "cuda"):
+                logits = self.model(x0, cls[y.long()].float(), performance_options=perf)
+            probas.append(torch.softmax(logits[:, 0, :n_cls].float(), -1)[:, cls])
+        return torch.stack(probas).mean(0).cpu().numpy()
+
+    def _bank(self, i: int) -> Stage0:
+        if i not in self._banks:
+            cfg = dict(self.model.stage0_cfg)
+            cfg["seed"] = cfg.get("seed", 0) + i
+            self._banks[i] = Stage0(**cfg).to(self.device).eval()
+        return self._banks[i]
 
     def predict(self, X) -> np.ndarray:
         return self.classes_[self.predict_proba(X).argmax(1)]
