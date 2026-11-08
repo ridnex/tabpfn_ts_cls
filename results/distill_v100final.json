@@ -1,0 +1,39 @@
+{
+  "run": "distill_s2_v100",
+  "ckpt": "runs/distill_s2_v100/final.ckpt",
+  "P12": {
+    "teacher": {
+      "auroc": 0.8865842291679612,
+      "auprc": 0.5574091995912995,
+      "total_time": 205.3
+    },
+    "student": {
+      "auroc": 0.870732616665631,
+      "auprc": 0.5321930056531793,
+      "total_time": 194.7
+    },
+    "d_auroc": -0.015851612502330248,
+    "d_auprc": -0.025216193938120246
+  },
+  "P19": {
+    "teacher": {
+      "auroc": 0.9295087640533513,
+      "auprc": 0.6608372996724107,
+      "total_time": 715.7
+    },
+    "student": {
+      "auroc": 0.9088410622868225,
+      "auprc": 0.5687940285120163,
+      "total_time": 666.8
+    },
+    "d_auroc": -0.020667701766528768,
+    "d_auprc": -0.09204327116039435
+  },
+  "stage2_s": {
+    "teacher": 9.197,
+    "student": 7.23,
+    "speedup": 1.2720608575380359
+  },
+  "passed": false,
+  "reason": "P12 dAUROC -0.0159 dAUPRC -0.0252; P19 dAUROC -0.0207 dAUPRC -0.0920; Stage 2 speedup 1.27x < 2.0"
+}

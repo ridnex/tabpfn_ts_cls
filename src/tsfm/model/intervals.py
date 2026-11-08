@@ -98,3 +98,74 @@ def interval_features(X: np.ndarray, q) -> np.ndarray:
         for j, (c, a, b, s) in enumerate(zip(chan, start, end, stat)):
             out[:, j] = _stat(X[:, c, a:b].astype(np.float64), STATS_EXT[s])
     return out
+
+
+class IntervalPrefix:
+    """Fast interval_features for the base STATS: running sums over each (row, channel) series,
+    computed once and shared by every member (only the questions change between members).
+
+    mean / std / count / slope: window sums = P[end] - P[start] (float64, values centred per
+    series for a stable std); min / max: np.fmin / fmax.reduceat per channel; last: index of
+    the last observed point <= t. Same answers as interval_features up to float rounding.
+    """
+
+    def __init__(self, X: np.ndarray):
+        n, C, L = X.shape
+        m = np.isfinite(X)
+        v = np.where(m, X, 0).astype(np.float64)
+        cnt = m.sum(-1, keepdims=True)
+        self.mu = v.sum(-1, keepdims=True) / np.maximum(cnt, 1)
+        vc = np.where(m, v - self.mu, 0.0)
+        t = np.arange(L, dtype=np.float64)
+        mt = m * t
+
+        def cs(a):
+            out = np.zeros(a.shape[:-1] + (L + 1,), a.dtype)
+            np.cumsum(a, -1, out=out[..., 1:])
+            return out
+
+        self.c, self.s, self.ss = cs(m.astype(np.int32)), cs(vc), cs(vc * vc)
+        self.st, self.t, self.tt = cs(vc * t), cs(mt), cs(mt * t)
+        self.last = np.maximum.accumulate(np.where(m, np.arange(L), -1), -1)
+        self.X = np.concatenate([X, np.full((n, C, 1), np.nan, X.dtype)], -1)  # pad for reduceat
+        self.mu = self.mu[..., 0]
+
+    def features(self, q) -> np.ndarray:
+        chan, start, end, stat = q
+        if (np.asarray(stat) >= len(STATS)).any():
+            raise ValueError("IntervalPrefix supports the base STATS only")
+        n = len(self.X)
+        out = np.empty((n, len(chan)), np.float32)
+        names = np.array(STATS)[stat]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            sel = np.isin(names, ("mean", "std", "count", "slope"))
+            if sel.any():
+                c, a, b = chan[sel], start[sel], end[sel]
+                d = lambda P: P[:, c, b] - P[:, c, a]  # noqa: E731
+                k = d(self.c).astype(np.float64)
+                kk = np.maximum(k, 1)
+                s = d(self.s)
+                mean = s / kk
+                var = np.maximum(d(self.ss) / kk - mean ** 2, 0)
+                tm = d(self.t) / kk
+                tvar = d(self.tt) - kk * tm ** 2
+                cov = d(self.st) - kk * tm * mean
+                slope = np.where((k >= 2) & (tvar > 0), cov / np.where(tvar > 0, tvar, 1), np.nan)
+                res = {"mean": np.where(k > 0, self.mu[:, c] + mean, np.nan),
+                       "std": np.where(k >= 2, np.sqrt(var), np.nan), "count": k, "slope": slope}
+                cols = np.flatnonzero(sel)
+                for nm in ("mean", "std", "count", "slope"):
+                    j = names[sel] == nm
+                    out[:, cols[j]] = res[nm][:, j]
+            j = np.flatnonzero(names == "last")
+            if len(j):
+                li = self.last[:, chan[j], end[j] - 1]
+                val = np.take_along_axis(self.X[:, chan[j], :], li.clip(0)[..., None], -1)[..., 0]
+                out[:, j] = np.where(li >= start[j], val, np.nan)
+            for nm, f in (("min", np.fmin), ("max", np.fmax)):
+                for c in np.unique(chan[names == nm]):
+                    j = np.flatnonzero((names == nm) & (chan == c))
+                    idx = np.stack([start[j], end[j]], 1).ravel()
+                    out[:, j] = f.reduceat(self.X[:, c, :], idx, axis=1)[:, ::2]
+        return out

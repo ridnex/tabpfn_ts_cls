@@ -1,0 +1,78 @@
+[model] hybrid={'s1': {'kind': 'mlp', 'depth': 3, 'hidden': 256, 'summary': 'AB', 'attn': 16, 'meta': True}} trainable=779,264 (new weights 30,848)
+[val] 16 fixed tasks (73 s)
+/ibex/user/zharkyy/tabpfn_ts_cls/src/tsfm/distill.py:266: RuntimeWarning: Mean of empty slice
+  out = {f"val_{k}": float(np.nanmean([m[k] for m in allm])) for k in ("mse", "kl", "agree", "s1", "ce")}
+/ibex/user/zharkyy/tabpfn_ts_cls/src/tsfm/distill.py:269: RuntimeWarning: Mean of empty slice
+  out.update({f"{kind}_{k}": float(np.nanmean([m[k] for m in ms])) for k in ("mse", "kl", "agree", "s1", "ce")})
+[val] step 0  val_mse=0.12055  val_kl=0.05238  val_agree=0.81749  val_s1=nan  val_ce=0.91847  val_nonfinite=0  bigtable_mse=0.11615  bigtable_kl=0.05357  bigtable_agree=0.90900  bigtable_s1=nan  bigtable_ce=0.43513  bigts_mse=0.11816  bigts_kl=0.04593  bigts_agree=0.76822  bigts_s1=nan  bigts_ce=1.10594  table_mse=0.11032  table_kl=0.00016  table_agree=1.00000  table_s1=nan  table_ce=0.80457  ts_mse=0.12776  ts_kl=0.07421  ts_agree=0.85136  ts_s1=nan  ts_ce=0.70049  trained_h=0.00000
+[oom] step 1: task x=(23809, 1, 158) does not fit, step skipped (1/2 tasks skipped)
+[oom] step 2: task x=(25210, 1, 149) does not fit, step skipped (2/3 tasks skipped)
+[oom] step 3: task x=(24193, 1, 156) does not fit, step skipped (3/5 tasks skipped)
+step=10  mse=0.09659  kl=0.04622  agree=0.8902  at=nan  s1=nan  ce=0.6602  grad_norm=5.28  cells=3976520  lr=5.5e-06  trained_h=0.02  s_per_step=7.098  data_wait_s=10.8  keep_rate=0.655  skipped=3  mem_gb=33  scale=3.277e+04
+[oom] step 11: task x=(41666, 1, 91) does not fit, step skipped (4/20 tasks skipped)
+[oom] step 13: task x=(25986, 1, 136) does not fit, step skipped (5/23 tasks skipped)
+[oom] step 14: task x=(30499, 1, 118) does not fit, step skipped (6/24 tasks skipped)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/ibex/user/zharkyy/tabpfn_ts_cls/src/tsfm/distill.py", line 506, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/ibex/user/zharkyy/tabpfn_ts_cls/src/tsfm/distill.py", line 421, in main
+    scaler.scale(loss / tc["batch"]).backward()
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/_tensor.py", line 631, in backward
+    torch.autograd.backward(
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/autograd/__init__.py", line 381, in backward
+    _engine_run_backward(
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/autograd/graph.py", line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/utils/checkpoint.py", line 1173, in unpack_hook
+    _run_fn_with_dynamo_disabled(frame.recompute_fn, *args)
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/_compile.py", line 54, in inner
+    return disable_fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/_dynamo/eval_frame.py", line 1263, in _fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/utils/checkpoint.py", line 1139, in _run_fn_with_dynamo_disabled
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/utils/checkpoint.py", line 1607, in recompute_fn
+    fn(*args, **kwargs)
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/tabpfn_v3.py", line 1086, in forward
+    x_BRCE = chunked_evaluate_maybe_inplace(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/shared/chunked_evaluate.py", line 49, in chunked_evaluate_maybe_inplace
+    result = f(x.flatten(0, batch_dims - 1), *args, **kwargs).view(x.shape)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/tabpfn_v3.py", line 1087, in <lambda>
+    lambda x, rope=None: self.attention(self.layernorm(x), rope=rope),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-v100/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/tabpfn_ts_cls/src/tsfm/model/hybrid.py", line 150, in _dispatch
+    return _ORIG_FORWARD(self, x_BSE, rope=rope)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/tabpfn_v3.py", line 793, in forward
+    q = rope.rotate_queries_or_keys(q.transpose(1, 2)).transpose(1, 2)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/tabpfn_v3.py", line 455, in rotate_queries_or_keys
+    return apply_rope(t_BHSD, self.freqs, interleaved=self.interleaved)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/architectures/tabpfn_v3.py", line 422, in apply_rope
+    return (t * cos + t_rotated * sin).to(dtype)
+            ~~~~~~~~^~~~~~~~~~~~~~~~~
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.78 GiB. GPU 0 has a total capacity of 31.73 GiB of which 1.44 GiB is free. Including non-PyTorch memory, this process has 30.29 GiB memory in use. Of the allocated memory 29.61 GiB is allocated by PyTorch, and 306.27 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+/ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: There appear to be 2 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '

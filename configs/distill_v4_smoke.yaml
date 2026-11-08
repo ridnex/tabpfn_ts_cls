@@ -1,0 +1,15 @@
+# Smoke for distillation v4 Phase 1 (configs/distill_v4.yaml): small tables, 200 steps, probe after
+# 60 s, snapshot every 0.01 h (checks the snapshot code).
+name: distill_v4_smoke
+hybrid:
+  s1: {kind: mlp, depth: 3, hidden: 256, summary: AB, init: "runs/s1_fit/mlps.pt:d3_AB_mix"}
+  s3: {kind: linear, full_layers: [3, 7, 11, 15, 19, 23], feat: 64}
+data: {ts_frac: 0.5, min_rows: 500, max_rows: 5000, min_cols: 65, max_cols: 1024,
+       max_cells: 1000000, max_classes: 10, max_test: 1000, max_len: 512, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 1500, max_cells: 500000, max_test: 500}
+train: {steps: 200, max_train_h: 100, lr: 1.0e-4, lr_new: 1.0e-3, lr_s1: 1.0e-4, lr_s2: 1.0e-5, batch: 2,
+        warmup_steps: 20, weight_decay: 0.01, clip: 1.0, ema: 0.99,
+        w_mse: 1.0, w_kl: 1.0, w_at: 0.1, w_s1: 1.0, s1_rows: 128, s1_cols: 128,
+        amp: true, amp_dtype: float16, log_every: 10, val_every: 100, val_size: 16, val_seed: 12345,
+        seed: 0, probe_after_s: 60, snapshot_h: 0.01, workers: 1, prefetch: 8}

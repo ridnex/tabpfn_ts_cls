@@ -3,7 +3,8 @@
     python scripts/time_raindrop.py --repeats 3
 
 For each dataset (P12, P19, PAM) and method (flat TabPFN as is, RocketPFN no-norm, ours
-interval K=512 / K=1024, `_ext` = 13 stats): one warmup on a small slice (numba JIT, CUDA init, file cache),
+interval K=512 / K=1024, `_ext` = 13 stats; `interval_k256_m8e1` = K=256, 8 members, 1 TabPFN
+estimator each, default members 8 / estimators 8): one warmup on a small slice (numba JIT, CUDA init, file cache),
 then --repeats timed full runs. Times per run:
     prep    = feature building (pool/interpolate + ROCKET, or interval questions); 0 for flat
     fit     = TabPFNClassifier.fit (checkpoint load from disk + its preprocessors; no training)
@@ -46,7 +47,7 @@ def with_static(F, S):
     return F if S is None else np.hstack([F, S]).astype(np.float32)
 
 
-def members(feats, Str, Ste, ytr, seeds, all_features):
+def members(feats, Str, Ste, ytr, seeds, all_features, n_est=0):
     """Shared loop: feats(i) -> (Ftr, Fte, prep seconds); fit / predict timed per member."""
     t = dict(prep_s=0.0, fit_s=0.0, predict_s=0.0)
     proba = 0.0
@@ -55,7 +56,7 @@ def members(feats, Str, Ste, ytr, seeds, all_features):
         t["prep_s"] += tp
         Ftr, Fte = with_static(Ftr, Str), with_static(Fte, Ste)
         t0 = time.perf_counter()
-        clf = tabpfn(i, all_features).fit(Ftr, ytr)
+        clf = tabpfn(i, all_features, n_estimators=n_est).fit(Ftr, ytr)
         sync()
         t["fit_s"] += time.perf_counter() - t0
         t0 = time.perf_counter()
@@ -84,7 +85,9 @@ def run(method, Xtr, ytr, Xte, Str, Ste):
             Zte = r.transform(Dte)
             return Ztr, Zte, time.perf_counter() - t0 + (base if g == 0 else 0.0)
         return members(feats, Str, Ste, ytr, range(10), False)
-    k = int(method.split("_k")[1].split("_")[0])  # interval_k512 / interval_k1024 / interval_k512_ext
+    import re  # interval_k512 / interval_k1024 / interval_k512_ext / interval_k256_m8e1
+    mt = re.fullmatch(r"interval_k(\d+)(?:_m(\d+)e(\d+))?(_ext)?", method)
+    k, n_mem, n_est = int(mt[1]), int(mt[2] or 8), int(mt[3] or 0)
     from tsfm.model.intervals import STATS, STATS_EXT, interval_features, sample_questions
     n_stats = len(STATS_EXT if method.endswith("_ext") else STATS)
     Ptr, Pte = nan_pool(Xtr, 2048), nan_pool(Xte, 2048)
@@ -95,7 +98,7 @@ def run(method, Xtr, ytr, Xte, Str, Ste):
         q = sample_questions(C, L, k, np.random.default_rng(i), n_stats)
         Ftr, Fte = interval_features(Ptr, q), interval_features(Pte, q)
         return Ftr, Fte, time.perf_counter() - t0
-    return members(feats, Str, Ste, ytr, range(8), True)
+    return members(feats, Str, Ste, ytr, range(n_mem), True, n_est)
 
 
 def score(ds, y, proba):

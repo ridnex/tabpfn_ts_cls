@@ -4,3 +4,4 @@ __pycache__/
 *.pt
 *.ckpt
 data/
+third_party/

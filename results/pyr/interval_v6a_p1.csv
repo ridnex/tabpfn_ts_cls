@@ -1,0 +1,2 @@
+timestamp,dataset,method,status,n_train,n_test,n_channels,length,length_used,n_features,n_classes,missing_frac,f1_macro,accuracy,balanced_accuracy,auroc,auprc,feature_time,tabpfn_time,total_time,n_estimators,gpu_name,host,notes
+2026-11-03T01:50:18+00:00,Taxi,interval_v6a_p1,ok,84918,36394,2,119,119,512,3,0.6071,0.5986160916327538,0.6571687640819915,0.586617072627381,,,965.1594795063138,8206.324760423973,9184.3,8,Tesla V100-SXM2-32GB,gpu214-06,"interval k=512, members=8, stats=base, NaN kept"

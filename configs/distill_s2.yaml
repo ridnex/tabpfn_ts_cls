@@ -1,0 +1,10 @@
+# Distil TabPFN-3 into a hybrid Stage 2 (blocks 0-1 block-local, chunk 64 + 4 CLS). Stage 2 trains only.
+name: distill_s2
+hybrid: {chunk: 64, blocks: [0, 1]}
+data: {ts_frac: 0.5, min_rows: 500, max_rows: 10000, min_cols: 65, max_cols: 2048,
+       max_cells: 4000000, max_classes: 10, max_test: 4000, max_len: 1024, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 3000, max_cells: 1000000, max_test: 1000}
+train: {steps: 1000000, max_train_h: 15, lr: 1.0e-4, batch: 4, warmup_steps: 200, weight_decay: 0.01, clip: 1.0,
+        ema: 0.999, w_mse: 1.0, w_kl: 1.0, amp: true, log_every: 10, val_every: 500,
+        val_size: 256, val_seed: 12345, seed: 0, probe_after_s: 7200, workers: 6, prefetch: 16}

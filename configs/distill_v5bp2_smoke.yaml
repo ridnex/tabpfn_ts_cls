@@ -1,0 +1,15 @@
+# Smoke for configs/distill_v5bp2.yaml: small tables, 200 steps, snapshot every 0.01 h.
+name: distill_v5bp2_smoke
+init_ckpt: runs/distill_v5b/best.ckpt
+
+hybrid:
+  s1: {kind: mlp, depth: 3, hidden: 256, summary: AB, attn: 16, meta: true}
+data: {ts_frac: 0.8, meta: true, min_rows: 500, max_rows: 5000, min_cols: 65, max_cols: 1024,
+       max_cells: 1000000, max_classes: 10, max_test: 1000, max_len: 512, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 1500, max_cells: 500000, max_test: 500}
+train: {steps: 200, max_train_h: 100, lr: 1.0e-5, lr_new: 1.0e-5, lr_s1: 1.0e-5, lr_s2: 1.0e-5, batch: 2,
+        warmup_steps: 20, weight_decay: 0.01, clip: 1.0, ema: 0.99,
+        w_mse: 0.0, w_kl: 1.0, w_at: 0.0, w_s1: 0.0, w_ce: 1.0, select: ce,
+        amp: true, amp_dtype: float16, log_every: 10, val_every: 100, val_size: 16, val_seed: 12345,
+        seed: 2, probe_after_s: 60, snapshot_h: 0.01, workers: 1, prefetch: 8}

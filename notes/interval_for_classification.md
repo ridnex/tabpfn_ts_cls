@@ -151,6 +151,21 @@ Wins on clinical / sparse (Garment, Mimic3, P12, PLAID), loses on gesture / moti
 
 **Speed:** feature prep 13–35 s vs Rocket 145–246 s (CPU).
 
+### Fast setting (chosen 2026-11-03): K=256, 8 members, 1 TabPFN estimator
+
+Grid K {512,256,128} × members {1,2,4,8} × estimators {1,2,4,8}, 5 splits, V100
+(`scripts/iv_grid.sbatch`, rows `interval_k{K}_m{M}e{E}` in `results/raindrop_{p12,p19}.csv`).
+
+| Setting | P12 AUROC / AUPRC | P19 AUROC / AUPRC | Time P12 / P19 |
+|---|---|---|---|
+| K=512, 8 mem × 8 est (old default) | 88.3 / 59.1 | 90.7 / 59.8 | 206 s / 712 s |
+| **K=256, 8 mem × 1 est (fast)** | **88.0 / 58.6** | **90.3 / 58.7** | **34 s / 81 s (~6–9× faster)** |
+
+- **K is a speed/accuracy knob:** K=512 best in 31/32 cases, K=256 −0.1..−0.3 at ~1.7× less time,
+  K=128 too small (P12 AUPRC −4).
+- Members matter most; estimators add ~nothing once there are 8 members.
+- Caveat: settings picked on the test splits → for the paper, re-pick on val (see Fairness).
+
 ---
 
 ## 6. Fairness

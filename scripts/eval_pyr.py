@@ -117,21 +117,50 @@ def miss_stats(M: np.ndarray) -> np.ndarray:
     return np.concatenate([M.mean(-1), first, last], 1).astype(np.float32)
 
 
-def tabpfn(seed: int, all_features: bool = False):
+STUDENT: str | None = None  # --student: distilled hybrid checkpoint used instead of TabPFN-3
+NO_SHUFFLE = False  # --no-feature-shuffle: keep the column order (TabPFN shuffles it per member)
+# META_SHUFFLE=1 (env, v5 test "does the student use the metadata?"): metadata rows of the interval
+# columns are permuted across columns (fixed seed) before set_meta, so each column gets wrong metadata
+META_SHUFFLE = __import__("os").environ.get("META_SHUFFLE", "0") == "1"
+
+
+_PRESETS: dict = {}  # STUDENT (None = TabPFN-3) -> preprocessing presets with no feature cap
+
+
+def hybrid_cache() -> bool:
+    from tsfm.model import hybrid
+    return hybrid.STUDENT_CACHE
+
+
+def tabpfn(seed: int, all_features: bool = False, n_estimators: int = 0):
     """TabPFN-3 defaults. `all_features`: lift the 200-features-per-estimator cap so
-    every member sees every column (no feature subsampling)."""
+    every member sees every column (no feature subsampling). With STUDENT set, the
+    distilled hybrid Stage 2 checkpoint is loaded instead (same preprocessing).
+    `n_estimators` > 0 overrides TabPFN's default (8) estimators per classifier."""
     from tabpfn import TabPFNClassifier
-    clf = TabPFNClassifier(device="cuda", random_state=seed, ignore_pretraining_limits=True)
+    kw = {}
+    if n_estimators > 0:
+        kw["n_estimators"] = n_estimators
+    if STUDENT:
+        from tsfm.model.hybrid import student_classifier
+        TabPFNClassifier = student_classifier()  # noqa: N806
+        kw["model_path"] = STUDENT  # keep n_estimators override
+    icfg = {"FEATURE_SHIFT_METHOD": None} if NO_SHUFFLE else {}
+    clf = TabPFNClassifier(device="cuda", random_state=seed, ignore_pretraining_limits=True,
+                           inference_config=icfg or None, **kw)
     if not all_features:
         return clf
     import dataclasses
-    # v3's preprocessing presets live in the checkpoint: read them from a tiny fit.
-    probe = TabPFNClassifier(device="cuda", ignore_pretraining_limits=True)
-    probe.fit(np.random.default_rng(0).normal(size=(20, 3)), np.arange(20) % 2)
-    cfgs = [dataclasses.replace(c, max_features_per_estimator=100_000)
-            for c in probe.inference_config_.PREPROCESS_TRANSFORMS]
+    # v3's preprocessing presets live in the checkpoint: read them from a tiny fit (once per model).
+    if STUDENT not in _PRESETS or not hybrid_cache():
+        probe = TabPFNClassifier(device="cuda", ignore_pretraining_limits=True,
+                                 **{k: v for k, v in kw.items() if k != "n_estimators"})
+        probe.fit(np.random.default_rng(0).normal(size=(20, 3)), np.arange(20) % 2)
+        _PRESETS[STUDENT] = [dataclasses.replace(c, max_features_per_estimator=100_000)
+                             for c in probe.inference_config_.PREPROCESS_TRANSFORMS]
+    cfgs = list(_PRESETS[STUDENT])
     return TabPFNClassifier(device="cuda", random_state=seed, ignore_pretraining_limits=True,
-                            inference_config={"PREPROCESS_TRANSFORMS": cfgs})
+                            inference_config={**icfg, "PREPROCESS_TRANSFORMS": cfgs}, **kw)
 
 
 def add_static(Ftr, Fte, args):
@@ -295,18 +324,29 @@ def run_interval(Xtr, ytr, Xte, args, info):
         t0 = time.perf_counter()
         n_stats = len(STATS_EXT if args.iv_stats == "ext" else STATS)
         q = sample_questions(C, L, args.iv_k, np.random.default_rng(i), n_stats)
+        if args.iv_sort:  # neighbouring columns = same channel, nearby windows
+            o = np.lexsort((q[3], q[2] - q[1], q[1] + q[2], q[0]))
+            q = tuple(a[o] for a in q)
         Ftr, Fte = interval_features(Xtr, q), interval_features(Xte, q)
         tf += time.perf_counter() - t0
         t0 = time.perf_counter()
+        n_q = Ftr.shape[1]
         Ftr, Fte = add_static(Ftr, Fte, args)
-        clf = tabpfn(i, all_features=True).fit(Ftr, ytr)
+        clf = tabpfn(i, all_features=True, n_estimators=args.iv_estimators).fit(Ftr, ytr)
+        if getattr(clf, "uses_meta", lambda: False)():  # v4 Phase 2 student: column metadata
+            from tsfm.model.hybrid import interval_meta
+            meta = interval_meta(q, L, np.random.default_rng(10_000 + i), Ftr.shape[1] - n_q)
+            if META_SHUFFLE:
+                meta[:n_q] = meta[np.random.default_rng(20_000 + i).permutation(n_q)]
+            clf.set_meta(Ftr, meta)
         proba = proba + predict_proba(clf, Fte)
         tp += time.perf_counter() - t0
         print(f"  member {i}: cols {Ftr.shape[1]} nan {np.isnan(Ftr).mean():.3f} "
               f"feat {tf:.0f}s tabpfn {tp:.0f}s", flush=True)
     info.update(feature_time=tf, tabpfn_time=tp, n_features=Ftr.shape[1],
                 n_estimators=args.iv_members,
-                notes=f"interval k={args.iv_k}, members={args.iv_members}, stats={args.iv_stats}, NaN kept")
+                notes=f"interval k={args.iv_k}, members={args.iv_members}, "
+                      f"estimators={args.iv_estimators or 8}, stats={args.iv_stats}, NaN kept")
     return proba / args.iv_members
 
 
@@ -345,9 +385,21 @@ def main() -> int:
     p.add_argument("--iv-stats", choices=["base", "ext"], default="base",
                    help="interval: base 7 stats; ext = + q10/median/q90 + change mean/max|.|/std")
     p.add_argument("--iv-members", type=int, default=8, help="interval: members (own questions each)")
+    p.add_argument("--iv-estimators", type=int, default=0,
+                   help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")
+    p.add_argument("--iv-sort", action="store_true",
+                   help="interval: order columns by (channel, window centre, length, stat)")
+    p.add_argument("--no-feature-shuffle", action="store_true",
+                   help="TabPFN keeps the given column order (FEATURE_SHIFT_METHOD=None)")
+    p.add_argument("--max-train", type=int, default=0,
+                   help="stratified random subsample of train rows (seed 0; 0 = all)")
     p.add_argument("--tag", default="", help="suffix for method name / output files")
+    p.add_argument("--student", default=None,
+                   help="distilled hybrid Stage 2 checkpoint (tsfm.distill) instead of TabPFN-3")
     p.add_argument("--out", default=None)
     args = p.parse_args()
+    global STUDENT, NO_SHUFFLE
+    STUDENT, NO_SHUFFLE = args.student, args.no_feature_shuffle
     name = args.method + (f"_{args.tag}" if args.tag else "")
     out = Path(args.out) if args.out else ROOT / "results" / "pyr" / f"{name}.csv"
     if out.exists() and any(r["dataset"] == args.dataset and r["status"] == "ok"
@@ -365,6 +417,10 @@ def main() -> int:
     t0 = time.perf_counter()
     try:
         Xtr, ytr, Xte, yte = load(args.dataset)
+        if args.max_train and len(Xtr) > args.max_train:  # context-size test
+            from sklearn.model_selection import train_test_split
+            Xtr, _, ytr, _ = train_test_split(Xtr, ytr, train_size=args.max_train, stratify=ytr,
+                                              random_state=0)
         classes, ytr_i = np.unique(ytr, return_inverse=True)
         row.update(n_train=len(Xtr), n_test=len(Xte), n_channels=Xtr.shape[1],
                    length=Xtr.shape[2], n_classes=len(classes),

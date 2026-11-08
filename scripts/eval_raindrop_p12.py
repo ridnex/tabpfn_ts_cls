@@ -93,6 +93,7 @@ def main() -> int:
     # Defaults of eval_pyr's own flags (iv-k, groups, rocket-no-norm, ...), overridable via `rest`.
     sys.argv = [sys.argv[0], "--method", args.method, "--dataset", "x"] + rest
     ea = eval_pyr_args(eval_pyr)
+    eval_pyr.STUDENT = ea.student  # --student <ckpt>: distilled hybrid instead of TabPFN-3
     name = args.method + (f"_{args.tag}" if args.tag else "")
     d = np.load(NPZ)
     tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]

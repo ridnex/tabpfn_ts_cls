@@ -1,0 +1,13 @@
+# Smoke for distillation v2 (configs/distill_v2.yaml): small tables, 200 steps, probe after 60 s.
+name: distill_v2_smoke
+hybrid:
+  s2: {kind: inducing, n: 32, blocks: [0, 1]}
+  s3: {kind: linear, full_layers: [3, 7, 11, 15, 19, 23], feat: 64}
+data: {ts_frac: 0.5, min_rows: 500, max_rows: 5000, min_cols: 65, max_cols: 1024,
+       max_cells: 1000000, max_classes: 10, max_test: 1000, max_len: 512, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 1500, max_cells: 500000, max_test: 500}
+train: {steps: 200, max_train_h: 100, lr: 1.0e-4, lr_new: 1.0e-3, batch: 2, warmup_steps: 20,
+        weight_decay: 0.01, clip: 1.0, ema: 0.99, w_mse: 1.0, w_kl: 1.0, w_at: 0.1,
+        amp: true, amp_dtype: float16, log_every: 10, val_every: 100, val_size: 16, val_seed: 12345,
+        seed: 0, probe_after_s: 60, workers: 2, prefetch: 8}

@@ -1,0 +1,2 @@
+timestamp,dataset,method,status,n_train,n_test,n_channels,length,length_used,n_features,n_classes,missing_frac,f1_macro,accuracy,balanced_accuracy,auroc,auprc,feature_time,tabpfn_time,total_time,n_estimators,gpu_name,host,notes
+2026-11-01T03:48:08+00:00,Taxi,interval_v4p1_student_a100,ok,84918,36394,2,119,119,512,3,0.6071,0.520436576793035,0.620514370500632,0.512354491538065,,,145.75267744995654,3355.220984628424,3508.7,8,NVIDIA A100-SXM4-80GB,gpu102-02,"interval k=512, members=8, stats=base, NaN kept"

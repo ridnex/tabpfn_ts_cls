@@ -1,0 +1,20 @@
+# v5b Phase 3: Phase 2 best.ckpt + hybrid Stage 3 (6 full teacher layers frozen, 18 linear layers
+# initialised from v2b's trained Stage 3 via s3_init: P19 plug-in 0.918/0.599 vs v4 S3 0.908/0.558).
+# Trains Stage 1 + 2 (lr 1e-5) + linear Stage 3 layers (attention lr 1e-4, feature maps / meta lr_new 1e-4).
+# Loss = 1.0 KL + 1.0 CE + 0.1 attention transfer. 2 V100, 12 h, no early stopping, seed 2.
+name: distill_v5bp3
+init_ckpt: runs/distill_v5bp2/best.ckpt
+s3_init: runs/distill_v2/v2b_step13024.ckpt
+hybrid:
+  s1: {kind: mlp, depth: 3, hidden: 256, summary: AB, attn: 16, meta: true}
+  s3: {kind: linear, full_layers: [3, 7, 11, 15, 19, 23], feat: 64}
+data: {ts_frac: 0.8, meta: true, min_rows: 500, max_rows: 30000, min_cols: 65, max_cols: 2048,
+       max_cells: 2000000, max_classes: 10, max_test: 4000, max_len: 1024, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 10000, max_cells: 1000000, max_test: 1000}
+train: {steps: 1000000, max_train_h: 12.0, lr: 1.0e-4, lr_new: 1.0e-4, lr_s1: 1.0e-5, lr_s2: 1.0e-5, batch: 4,
+        warmup_steps: 200, weight_decay: 0.01, clip: 1.0, ema: 0.999,
+        w_mse: 0.0, w_kl: 1.0, w_at: 0.1, w_s1: 0.0, w_ce: 1.0, select: ce,
+        amp: true, amp_dtype: float16, log_every: 10, val_every: 500, val_size: 256, val_seed: 12345,
+        seed: 2, probe_after_s: 7200, snapshot_h: 2, workers: 1, prefetch: 6,
+        patience_vals: 8, es_rel: 0.01, min_train_h: 12.0}

@@ -1,0 +1,57 @@
+n_train=84918 n_test=36394 cols=512 members=1 gpu=NVIDIA A100-SXM4-80GB host=gpu108-09-r features=15.1s teacher
+wall=369.1s (cProfile on)
+
+         34954804 function calls (32124388 primitive calls) in 369.122 seconds
+
+   Ordered by: cumulative time
+   List reduced from 1806 to 651 due to restriction <'(tabpfn/(?!architectures)|sklearn|scipy|numpy|eval_pyr)'>
+   List reduced from 651 to 45 due to restriction <45>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000  357.987  357.987 /ibex/user/zharkyy/tabpfn_ts_cls/scripts/eval_pyr.py:154(predict_proba)
+        1    0.000    0.000  357.986  357.986 /ibex/user/zharkyy/tabpfn_ts_cls/scripts/eval_pyr.py:156(<listcomp>)
+        4    0.000    0.000  357.986   89.497 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:1433(predict_proba)
+        4    0.000    0.000  357.986   89.497 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:1447(_predict_proba)
+        4    0.005    0.001  357.985   89.496 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:1323(_raw_predict)
+        4   23.770    5.943  356.847   89.212 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:1618(forward)
+       36    0.001    0.000  333.073    9.252 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:676(iter_outputs)
+       36    0.000    0.000  333.069    9.252 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:58(__next__)
+       36    0.000    0.000  333.068    9.252 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/parallel_execute.py:57(parallel_execute)
+       36    0.009    0.000  333.068    9.252 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/parallel_execute.py:93(_execute_in_current_thread)
+       32    0.002    0.000  331.025   10.345 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:741(_call_model)
+       32    0.001    0.000   19.726    0.616 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:1218(_maybe_run_gpu_preprocessing)
+       32    0.009    0.000   19.725    0.616 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/torch/pipeline_interface.py:152(__call__)
+       32    0.125    0.004   17.141    0.536 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/torch/steps.py:500(fit_transform)
+       64    4.287    0.067   17.011    0.266 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/steps/add_fingerprint_features_step.py:67(_transform)
+        2    0.000    0.000   11.147    5.574 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:791(fit)
+  3008528    3.083    0.000    9.577    0.000 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/steps/add_fingerprint_features_step.py:28(_hash_row_bytes)
+       48    0.002    0.000    8.755    0.182 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/pipeline_interface.py:436(_process_steps)
+        2    0.000    0.000    7.194    3.597 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/base.py:274(create_inference_engine)
+        2    0.000    0.000    7.193    3.597 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:619(__init__)
+        2    0.000    0.000    7.101    3.550 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/ensemble.py:321(fit_transform_ensemble_members)
+       18    0.000    0.000    7.101    0.394 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/ensemble.py:257(fit_transform_ensemble_members_iterator)
+       18    0.000    0.000    7.098    0.394 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/transform.py:115(fit_preprocessing)
+       16    0.000    0.000    7.097    0.444 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/transform.py:30(_fit_preprocessing_one)
+       16    0.000    0.000    6.722    0.420 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/pipeline_interface.py:375(fit_transform)
+      112    0.002    0.000    5.378    0.048 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/pipeline_interface.py:252(transform)
+       48    4.941    0.103    4.941    0.103 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/steps/remove_constant_features_step.py:58(_transform)
+       16    0.000    0.000    4.150    0.259 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/pipeline_interface.py:230(fit_transform)
+        2    0.001    0.001    3.226    1.613 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/classifier.py:690(_initialize_dataset_preprocessing)
+   218/78    0.003    0.000    3.187    0.041 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/sklearn/utils/_set_output.py:314(wrapped)
+       32    0.001    0.000    2.897    0.091 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:1195(_prepare_model_inputs)
+        6    0.002    0.000    2.398    0.400 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/clean.py:104(fix_dtypes)
+        2    0.000    0.000    2.301    1.151 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/clean.py:41(clean_data)
+     5220    2.154    0.000    2.154    0.000 {method 'copy' of 'numpy.ndarray' objects}
+       36    0.001    0.000    2.034    0.057 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:707(<genexpr>)
+       32    0.000    0.000    2.034    0.064 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/inference.py:702(_transform_X_test)
+       32    0.000    0.000    2.034    0.064 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/ensemble.py:68(transform_X_test)
+       32    0.000    0.000    2.033    0.064 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/pipeline_interface.py:394(transform)
+    57/26    0.001    0.000    1.985    0.076 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/sklearn/base.py:1319(wrapper)
+       26    0.001    0.000    1.976    0.076 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/sklearn/compose/_column_transformer.py:941(fit_transform)
+       78    0.001    0.000    1.734    0.022 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/sklearn/compose/_column_transformer.py:1114(_hstack)
+       78    1.680    0.022    1.732    0.022 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/numpy/_core/shape_base.py:295(hstack)
+       16    0.001    0.000    1.565    0.098 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/steps/reshape_feature_distribution_step.py:438(fit_transform)
+       48    0.443    0.009    1.461    0.030 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/tabpfn/preprocessing/torch/pipeline_interface.py:29(fit_transform)
+      136    0.000    0.000    1.384    0.010 /ibex/user/zharkyy/conda-environments/tabpfn-bench/lib/python3.11/site-packages/numpy/_core/fromnumeric.py:51(_wrapfunc)
+
+

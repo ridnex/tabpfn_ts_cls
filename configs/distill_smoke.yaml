@@ -1,0 +1,10 @@
+# Smoke for tsfm.distill: small tables, 200 steps, probe after 60 s.
+name: distill_smoke
+hybrid: {chunk: 64, blocks: [0, 1]}
+data: {ts_frac: 0.5, min_rows: 500, max_rows: 3000, min_cols: 65, max_cols: 1024,
+       max_cells: 1000000, max_classes: 10, max_test: 1000, max_len: 512, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 1500, max_cells: 500000, max_test: 500}
+train: {steps: 200, max_train_h: 100, lr: 1.0e-4, batch: 2, warmup_steps: 20, weight_decay: 0.01, clip: 1.0,
+        ema: 0.99, w_mse: 1.0, w_kl: 1.0, amp: true, log_every: 10, val_every: 100,
+        val_size: 16, val_seed: 12345, seed: 0, probe_after_s: 60, workers: 4, prefetch: 8}

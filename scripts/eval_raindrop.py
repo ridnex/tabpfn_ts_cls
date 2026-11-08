@@ -82,6 +82,8 @@ def main() -> int:
     import eval_pyr
     sys.argv = [sys.argv[0], "--method", args.method, "--dataset", "x"] + rest
     ea = eval_pyr_args(eval_pyr)
+    eval_pyr.STUDENT = ea.student  # --student <ckpt>: distilled hybrid instead of TabPFN-3
+    eval_pyr.NO_SHUFFLE = ea.no_feature_shuffle
     name = args.method + (f"_{args.tag}" if args.tag else "")
     d = np.load(npz_path(args.dataset))
     tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]

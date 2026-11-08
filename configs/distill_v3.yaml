@@ -1,0 +1,17 @@
+# Distillation v3 = v2 (Stage 2 inducing 32 + Stage 3 hybrid 6 full / 18 linear) + Stage 1 with 64
+# inducing points instead of 128 (nearest pairs averaged; Stage 1 attention trained, MLPs frozen).
+# From the teacher weights, 14 h. max_cells 1.5M (v2: 2M): Stage 1 now needs gradients.
+name: distill_v3
+hybrid:
+  s1: {kind: inducing, n: 64}
+  s2: {kind: inducing, n: 32, blocks: [0, 1]}
+  s3: {kind: linear, full_layers: [3, 7, 11, 15, 19, 23], feat: 64}
+data: {ts_frac: 0.5, min_rows: 500, max_rows: 30000, min_cols: 65, max_cols: 2048,
+       max_cells: 1500000, max_classes: 10, max_test: 4000, max_len: 1024, max_channels: 6,
+       nan_max: 0.9, ext_prob: 0.3}
+val_data: {max_rows: 10000, max_cells: 1000000, max_test: 1000}
+train: {steps: 1000000, max_train_h: 14, lr: 1.0e-4, lr_new: 1.0e-3, batch: 4, warmup_steps: 200,
+        weight_decay: 0.01, clip: 1.0, ema: 0.999, w_mse: 1.0, w_kl: 1.0, w_at: 0.1,
+        amp: true, amp_dtype: float16, log_every: 10, val_every: 500, val_size: 256, val_seed: 12345,
+        seed: 0, probe_after_s: 7200, workers: 1, prefetch: 6,
+        patience_vals: 8, es_rel: 0.01, min_train_h: 4}

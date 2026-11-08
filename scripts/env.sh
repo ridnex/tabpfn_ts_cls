@@ -6,7 +6,8 @@ export PY=/ibex/user/zharkyy/conda-environments/tabpfn-bench/bin/python
 if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | grep -q V100; then
     export PY=/ibex/user/zharkyy/conda-environments/tabpfn-v100/bin/python
 fi
-export PYTHONPATH="$PROJ/src${PYTHONPATH:+:$PYTHONPATH}"
+# third_party: pure-python extras installed with pip --target (TabICL prior for tsfm.distill)
+export PYTHONPATH="$PROJ/src:$PROJ/third_party${PYTHONPATH:+:$PYTHONPATH}"
 export TABPFN_MODEL_CACHE_DIR=/ibex/user/zharkyy/tabpfn_models
 export HF_HOME=/ibex/user/zharkyy/hf_home
 export XDG_CACHE_HOME=/ibex/user/zharkyy/xdg_cache
