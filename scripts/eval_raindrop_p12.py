@@ -53,6 +53,62 @@ def safe_load(path: Path):
         return np.load(f)
 
 
+def drop_sensors(Xte, ds: str, ratio: float, mode: str = "ranked", seed: int = 0):
+    """Leave fixed sensors out of the evaluation sets (train untouched); removed sensors become NaN
+    (not measured) instead of the value 0 used by Raindrop / KEDGN.
+    mode 'ranked': Raindrop (code/Raindrop.py, feature_removal_level='set'), the first round(ratio * V)
+    sensors of Raindrop's IG density ranking.
+    mode 'random': KEDGN (NeurIPS 2024, Sec 5.2) / DBGL (arXiv 2604.11842), a uniformly random fixed set
+    of round(ratio * V) sensors; one permutation per seed (= split), so the sets are nested over ratios."""
+    if ratio <= 0:
+        return Xte, []
+    V = Xte.shape[1]
+    if mode == "ranked":
+        rank = safe_load(ROOT / "data" / "raindrop_density" / f"IG_density_scores_{ds}.npy")[:, 0].astype(int)
+    elif mode == "random":
+        rank = np.random.default_rng(seed).permutation(V)
+    else:
+        raise ValueError(mode)
+    idx = rank[:round(ratio * V)]
+    Xte = Xte.copy()
+    Xte[:, idx, :] = np.nan
+    return Xte, idx.tolist()
+
+
+def obs_times(ds: str) -> np.ndarray:
+    """(n, T) time stamp of every observation slot in HOURS (NaN after `length`), cached next to the npz.
+    P12 raw times are minutes (0-2880), P19 hours; PAM has no clock (not supported)."""
+    paths = {"P12": (ROOT / "data" / "raindrop_p12", RAW / "processed_data" / "PTdict_list.npy", 60.0),
+             "P19": (ROOT / "data" / "raindrop_p19",
+                     ROOT / "data" / "raindrop_p19" / "raw" / "P19data" / "processed_data" / "PT_dict_list_6.npy", 1.0)}
+    if ds not in paths:
+        raise ValueError(f"--last-hours needs time stamps: {ds} not supported")
+    cache = paths[ds][0] / f"{ds.lower()}_times.npy"
+    if cache.exists():
+        return np.load(cache)
+    P = safe_load(paths[ds][1])
+    T = max(len(np.asarray(d["time"]).ravel()) for d in P)
+    t = np.full((len(P), T), np.nan, np.float32)
+    for i, d in enumerate(P):
+        ti = np.asarray(d["time"], np.float32).ravel()[:d["length"]]
+        t[i, :len(ti)] = ti / paths[ds][2]
+    np.save(cache, t)
+    return t
+
+
+def last_hours(Xte, te_idx, ds: str, hours: float):
+    """New-patient test: each TEST patient keeps only the observations of its last `hours` hours
+    (time > own last observation time - hours); everything earlier becomes NaN, in place (slot
+    positions unchanged). Train untouched. hours <= 0: no cut."""
+    if hours <= 0:
+        return Xte, 0.0
+    t = obs_times(ds)[te_idx]
+    end = np.nanmax(t, axis=1, keepdims=True)
+    keep = t > end - hours  # NaN times (padding) -> False
+    Xte = np.where(keep[:, None, :], Xte, np.nan)
+    return Xte, float(keep.sum(1).mean())
+
+
 def prep() -> None:
     P = safe_load(RAW / "processed_data" / "PTdict_list.npy")
     y = safe_load(RAW / "processed_data" / "arr_outcomes.npy")[:, -1].astype(int)
@@ -80,6 +136,12 @@ def main() -> int:
     p.add_argument("--split", type=int, default=1)
     p.add_argument("--no-static", action="store_true")
     p.add_argument("--tag", default="")
+    p.add_argument("--drop-ratio", type=float, default=0.0,
+                   help="Raindrop fixed leave-sensors-out on val/test (0.1..0.5); removed sensors = NaN")
+    p.add_argument("--drop-mode", choices=["ranked", "random"], default="ranked",
+                   help="ranked = Raindrop IG density ranking; random = KEDGN/DBGL uniform fixed set (seed = split)")
+    p.add_argument("--last-hours", type=float, default=0.0,
+                   help="new-patient test: test patients keep only their last N hours (train untouched)")
     args, rest = p.parse_known_args()
     if args.prep:
         prep()
@@ -104,7 +166,15 @@ def main() -> int:
            "gpu": torch.cuda.get_device_name(0), "host": socket.gethostname()}
     t0 = time.perf_counter()
     run = {"interval": eval_pyr.run_interval, "rocketpfn": eval_pyr.run_rocketpfn, "flat": run_flat}[args.method]
-    proba = run(X[tr], y[tr], X[te], ea, row)
+    Xte, gone = drop_sensors(X[te], "P12", args.drop_ratio, args.drop_mode, args.split)  # val unused (no model selection)
+    Xte, kept = last_hours(Xte, te, "P12", args.last_hours)
+    if ea.iv_hours_p > 0:  # patient clock (hours) for the "window in hours" choice; PAM: none (slot index)
+        ea.times = (obs_times("P12")[tr], obs_times("P12")[te]) if "P12" in ("P12", "P19") else None
+    proba = run(X[tr], y[tr], Xte, ea, row)
+    if args.last_hours > 0:
+        row["notes"] = f"{row.get('notes', '')} | last_hours={args.last_hours} test only, mean slots kept {kept:.1f}"
+    if gone:
+        row["notes"] = f"{row.get('notes', '')} | drop_ratio={args.drop_ratio} {args.drop_mode} fixed sensors {gone}"
     row.update(auroc=roc_auc_score(y[te], proba[:, 1]), auprc=average_precision_score(y[te], proba[:, 1]),
                total_time=round(time.perf_counter() - t0, 1))
     new = not OUT.exists()

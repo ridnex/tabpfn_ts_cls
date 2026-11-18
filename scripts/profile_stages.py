@@ -43,7 +43,8 @@ from eval_pyr import nan_pool, predict_proba, tabpfn  # noqa: E402
 
 NPZ = {"P12": ROOT / "data/raindrop_p12/p12_raindrop.npz",
        "P19": ROOT / "data/raindrop_p19/p19_raindrop.npz",
-       "PAM": ROOT / "data/raindrop_pam/pam_raindrop.npz"}
+       "PAM": ROOT / "data/raindrop_pam/pam_raindrop.npz",
+       "PN12": ROOT / "data/physionet2012/pn12.npz"}
 OUT = ROOT / "results" / "profile_stages.csv"
 FIELDS = ["timestamp", "exp", "dataset", "n_train", "n_test", "n_cols", "k", "members", "part",
           "seconds", "calls", "gpu", "host", "notes"]
@@ -92,45 +93,110 @@ def install():
     for cls in (v3.Attention, v3.CrossAttention, v3.ICLAttention):
         cls.forward = _timed(cls.forward, "attn")
     v3.MLP.forward = _timed(v3.MLP.forward, "mlp")
+    # TabPFN's own preprocessing ("prep"): input checks / cleaning, per-estimator sklearn
+    # pipelines (fit on train, transform test), host->GPU copy and GPU preprocessing
+    import tabpfn.classifier as tc
+    import tabpfn.inference as ti
+    import tabpfn.preprocessing.ensemble as te
+    tc.TabPFNClassifier._initialize_dataset_preprocessing = _timed(
+        tc.TabPFNClassifier._initialize_dataset_preprocessing, "prep", True)
+    tc.ensure_compatible_predict_input_sklearn = _timed(tc.ensure_compatible_predict_input_sklearn, "prep", True)
+    te.TabPFNEnsemblePreprocessor.fit_transform_ensemble_members = _timed(
+        te.TabPFNEnsemblePreprocessor.fit_transform_ensemble_members, "prep", True)
+    te.TabPFNEnsembleMember.transform_X_test = _timed(te.TabPFNEnsembleMember.transform_X_test, "prep", True)
+    ti._prepare_model_inputs = _timed(ti._prepare_model_inputs, "prep", True)
+    ti._maybe_run_gpu_preprocessing = _timed(ti._maybe_run_gpu_preprocessing, "prep", True)
 
 
 EST = 0  # TabPFN estimators per member (0 = default 8), --estimators
+METHOD = "interval"  # --method: interval (CPU features) | interval_gpu | rocketpfn_nonorm[_gpu] | flat
+
+
+def features(Ptr, Pte, k, i):
+    """One member's (train, test) features + its TabPFN classifier, for METHOD."""
+    if METHOD == "flat":  # = eval_raindrop_p12.run_flat: raw flattened series, TabPFN defaults
+        return Ptr.reshape(len(Ptr), -1), Pte.reshape(len(Pte), -1), tabpfn(0, False, n_estimators=EST)
+    if METHOD == "rocketpfn_nonorm":  # = eval_pyr.run_rocketpfn --rocket-no-norm (1000 kernels / group)
+        from aeon.transformations.collection.convolution_based import Rocket
+        import os
+        nj = min(8, len(os.sched_getaffinity(0)))  # = the job's CPUs (eval runs use --n-jobs 6)
+        rocket = Rocket(n_kernels=1000, normalise=False, random_state=i, n_jobs=nj)
+        return rocket.fit_transform(Ptr), rocket.transform(Pte), tabpfn(i, False, n_estimators=EST)
+    if METHOD in ("rocketpfn_nonorm_gpu", "rocketpfn_masked_gpu"):  # same kernels as aeon (fit only draws them), GPU features
+        from aeon.transformations.collection.convolution_based import Rocket
+        kern = Rocket(n_kernels=1000, random_state=i).fit(np.zeros(Ptr[:1].shape)).kernels  # shape only
+        return GPU[0].transform(kern), GPU[1].transform(kern), tabpfn(i, False, n_estimators=EST)
+    from tsfm.model.intervals import STATS, interval_features, sample_questions
+    C, L = Ptr.shape[1:]
+    q = sample_questions(C, L, k, np.random.default_rng(i), len(STATS))
+    if METHOD == "interval_gpu":
+        Ftr, Fte = GPU[0].features(q), GPU[1].features(q)
+    else:
+        Ftr, Fte = interval_features(Ptr, q), interval_features(Pte, q)
+    return Ftr, Fte, tabpfn(i, True, n_estimators=EST)
+
+
+GPU: list = []  # IntervalGPU / RocketGPU (train, test) for interval_gpu / rocketpfn_nonorm_gpu
 
 
 def run(Ptr, ytr, Pte, Str, Ste, k, members):
-    from tsfm.model.intervals import STATS, interval_features, sample_questions
-    C, L = Ptr.shape[1:]
     T.clear()
     N.clear()
-    wall = 0.0
+    wall = feat = 0.0
     n_cols = 0
+    proba = 0.0
+    _sync()
+    t0 = time.perf_counter()
+    if METHOD == "rocketpfn_nonorm":  # linear interpolation of the NaN gaps (once, shared by groups)
+        from eval_pyr import interpolate
+        Ptr, Pte = interpolate(Ptr).astype(np.float64), interpolate(Pte).astype(np.float64)
+    if METHOD == "interval_gpu":
+        from tsfm.model.intervals_gpu import IntervalGPU
+        GPU[:] = [IntervalGPU(Ptr), IntervalGPU(Pte)]
+    if METHOD == "rocketpfn_nonorm_gpu":  # interpolation on the GPU too (same numbers as CPU)
+        from tsfm.model.rocket_gpu import RocketGPU, interpolate_gpu
+        Ptr, Pte = interpolate_gpu(Ptr), interpolate_gpu(Pte)
+        GPU[:] = [RocketGPU(Ptr), RocketGPU(Pte)]
+    if METHOD == "rocketpfn_masked_gpu":  # no filling: real observations only (NaN kept)
+        from tsfm.model.rocket_gpu import RocketGPU
+        GPU[:] = [RocketGPU(Ptr, masked=True), RocketGPU(Pte, masked=True)]
+    _sync()
+    feat += time.perf_counter() - t0
     for i in range(members):
-        q = sample_questions(C, L, k, np.random.default_rng(i), len(STATS))
-        Ftr, Fte = interval_features(Ptr, q), interval_features(Pte, q)
+        t0 = time.perf_counter()
+        Ftr, Fte, clf = features(Ptr, Pte, k, i)
+        feat += time.perf_counter() - t0
         if Str is not None:
             Ftr = np.hstack([Ftr, Str]).astype(np.float32)
             Fte = np.hstack([Fte, Ste]).astype(np.float32)
         n_cols = Ftr.shape[1]
         _sync()
         t0 = time.perf_counter()
-        clf = tabpfn(i, True, n_estimators=EST).fit(Ftr, ytr)
-        predict_proba(clf, Fte)
+        clf.fit(Ftr, ytr)
+        proba = proba + predict_proba(clf, Fte)
         _sync()
         wall += time.perf_counter() - t0
+    if GPU:
+        import torch
+        GPU.clear()
+        torch.cuda.empty_cache()
     parts = dict(T)
     calls = dict(N)
     parts["wall"] = wall
+    parts["feat"] = feat
+    parts["total"] = feat + wall
     parts["outside"] = wall - parts.get("model", 0.0)
     parts["model_other"] = parts.get("model", 0.0) - sum(parts.get(s, 0.0) for s in ("s1", "s2", "s3", "dec"))
+    parts["others"] = wall - parts.get("prep", 0.0) - sum(parts.get(s, 0.0) for s in ("s1", "s2", "s3", "dec"))
     for s in ("s1", "s2", "s3", "dec"):
         parts[f"{s}_rest"] = parts.get(s, 0.0) - parts.get(f"{s}_attn", 0.0) - parts.get(f"{s}_mlp", 0.0)
-    return parts, calls, n_cols
+    return parts, calls, n_cols, proba / members
 
 
 def report(tag, parts, n_cols):
-    w = parts["wall"]
-    order = ["s1", "s2", "s3", "dec", "model_other", "outside"]
-    print(f"\n== {tag}  cols={n_cols}  wall={w:.1f}s", flush=True)
+    w = parts["total"]
+    order = ["feat", "prep", "s1", "s2", "s3", "dec", "others"]
+    print(f"\n== {tag}  cols={n_cols}  total={w:.1f}s", flush=True)
     for p in order:
         s = parts.get(p, 0.0)
         sub = "  ".join(f"{x}={parts.get(f'{p}_{x}', 0.0):.1f}" for x in ("attn", "mlp", "rest")) \
@@ -162,9 +228,12 @@ def main() -> int:
     p.add_argument("--pyr-members", type=int, default=1)
     p.add_argument("--student", default=None, help="distilled hybrid Stage 2 checkpoint")
     p.add_argument("--estimators", type=int, default=0, help="TabPFN estimators per member (0 = 8)")
+    p.add_argument("--method", choices=["interval", "interval_gpu", "rocketpfn_nonorm", "rocketpfn_nonorm_gpu", "rocketpfn_masked_gpu", "flat"], default="interval",
+                   help="features; rocketpfn_nonorm: --members = Rocket groups (10 as in our runs)")
     args = p.parse_args()
-    global EST
+    global EST, METHOD
     EST = args.estimators
+    METHOD = args.method
     import torch
     import eval_pyr
     eval_pyr.STUDENT = args.student
@@ -174,23 +243,33 @@ def main() -> int:
     gpu = torch.cuda.get_device_name(0)
     exps = args.exps.split(",")
 
+    YTE = {}
+
     def load(ds):
         d = np.load(NPZ[ds])
         tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]
         X, y, S = d["X"], d["y"], d["static"]
         P = nan_pool(X, 2048)
         has_s = S.shape[1] > 0
+        YTE[ds] = y[te]
         return P[tr], y[tr], P[te], (S[tr] if has_s else None), (S[te] if has_s else None)
 
-    def go(exp, ds, Ptr, ytr, Pte, Str, Ste, k, members):
-        parts, calls, nc = run(Ptr, ytr, Pte, Str, Ste, k, members)
-        report(f"{exp} {ds} n_train={len(Ptr)} n_test={len(Pte)} k={k} members={members}", parts, nc)
+    def go(exp, ds, Ptr, ytr, Pte, Str, Ste, k, members, yte=None):
+        parts, calls, nc, proba = run(Ptr, ytr, Pte, Str, Ste, k, members)
+        report(f"{exp} {ds} {METHOD} n_train={len(Ptr)} n_test={len(Pte)} k={k} members={members}", parts, nc)
+        acc = []
+        if yte is not None and proba.shape[1] == 2:
+            from sklearn.metrics import average_precision_score, roc_auc_score
+            au, ap = roc_auc_score(yte, proba[:, 1]), average_precision_score(yte, proba[:, 1])
+            acc = [f"auroc={au:.4f}", f"auprc={ap:.4f}"]
+            print(f"   AUROC {100 * au:.1f}  AUPRC {100 * ap:.1f}", flush=True)
         ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
         write([dict(timestamp=ts, exp=exp, dataset=ds, n_train=len(Ptr), n_test=len(Pte), n_cols=nc,
                     k=k, members=members, part=pt, seconds=round(s, 3), calls=calls.get(pt, ""),
                     gpu=gpu, host=socket.gethostname(), notes=" ".join(([f"student={args.student}"] if args.student else [])
                                    + ([f"split={args.split}"] if exp == "full" else [])
-                                   + ([f"estimators={EST}"] if EST else [])))
+                                   + ([f"estimators={EST}"] if EST else [])
+                                   + ([f"method={METHOD}"] if METHOD != "interval" else []) + acc))
                for pt, s in sorted(parts.items())])
 
     data = {ds: load(ds) for ds in {*args.datasets.split(","), "P19"}}
@@ -201,7 +280,7 @@ def main() -> int:
 
     if "full" in exps:
         for ds in args.datasets.split(","):
-            go("full", ds, *data[ds], args.k, args.members)
+            go("full", ds, *data[ds], args.k, args.members, yte=YTE[ds])
 
     rng = np.random.default_rng(0)
     Ptr, ytr, Pte, Str, Ste = data["P19"]

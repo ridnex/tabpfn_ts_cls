@@ -24,7 +24,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from eval_raindrop_p12 import eval_pyr_args, run_flat, safe_load  # noqa: E402
+from eval_raindrop_p12 import drop_sensors, eval_pyr_args, last_hours, obs_times, run_flat, safe_load  # noqa: E402
 
 CFG = {
     "P19": dict(raw="raindrop_p19/raw/P19data", pt="PT_dict_list_6.npy", out="arr_outcomes_6.npy",
@@ -35,6 +35,8 @@ CFG = {
 
 
 def npz_path(ds: str) -> Path:
+    if ds == "PN12":  # PhysioNet12 set-a, scripts/prep_physionet12.py (5 stratified random 80/10/10)
+        return ROOT / "data" / "physionet2012" / "pn12.npz"
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
 
 
@@ -65,11 +67,23 @@ def prep(ds: str) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG), required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)
     p.add_argument("--tag", default="")
+    p.add_argument("--no-static", action="store_true", help="drop the static columns (age, gender, ...)")
+    p.add_argument("--drop-ratio", type=float, default=0.0,
+                   help="Raindrop fixed leave-sensors-out on val/test (0.1..0.5); removed sensors = NaN")
+    p.add_argument("--drop-mode", choices=["ranked", "random"], default="ranked",
+                   help="ranked = Raindrop IG density ranking; random = KEDGN/DBGL uniform fixed set (seed = split)")
+    p.add_argument("--last-hours", type=float, default=0.0,
+                   help="new-patient test: test patients keep only their last N hours (train untouched)")
+    p.add_argument("--matched", action="store_true",
+                   help="with --last-frac: cut the train (context) records the same way (matched context)")
+    p.add_argument("--last-frac", type=float, default=0.0,
+                   help="short-record test (no clock, e.g. PAM): test records keep only the last fraction of the "
+                        "L steps, counted back from their own last observation (train untouched)")
     args, rest = p.parse_known_args()
     if args.prep:
         prep(args.dataset)
@@ -88,15 +102,40 @@ def main() -> int:
     d = np.load(npz_path(args.dataset))
     tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]
     X, y, S = d["X"], d["y"], d["static"]
-    ea.static = (S[tr], S[te]) if S.shape[1] else None
+    if ea.max_train and len(tr) > ea.max_train:  # context-size test: stratified subsample of train rows
+        from sklearn.model_selection import train_test_split
+        tr, _ = train_test_split(tr, train_size=ea.max_train, stratify=y[tr], random_state=0)
+    ea.static = (S[tr], S[te]) if S.shape[1] and not args.no_static else None
     row = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"), "method": name,
            "split": args.split, "n_train": len(tr), "n_test": len(te),
            "gpu": torch.cuda.get_device_name(0), "host": socket.gethostname()}
     t0 = time.perf_counter()
     run = {"interval": eval_pyr.run_interval, "rocketpfn": eval_pyr.run_rocketpfn, "flat": run_flat}[args.method]
-    proba = np.asarray(run(X[tr], y[tr], X[te], ea, row))
+    Xte, gone = drop_sensors(X[te], args.dataset, args.drop_ratio, args.drop_mode, args.split)  # val unused (no model selection)
+    Xte, kept = last_hours(Xte, te, args.dataset, args.last_hours)
+    def cut_last(A, frac):  # slot index as the clock: keep slots t > own last observed slot - frac * L
+        L = A.shape[-1]
+        obs = np.isfinite(A).any(1)
+        end = (L - 1 - obs[:, ::-1].argmax(1))[:, None]
+        keep = np.arange(L)[None] > end - frac * L
+        return np.where(keep[:, None, :], A, np.nan), float((obs & keep).sum(1).mean())
+    Xtr = X[tr]
+    if args.last_frac > 0:
+        Xte, kept = cut_last(Xte, args.last_frac)
+        if args.matched:  # matched context: train records cut the same way (possible: nothing is trained)
+            Xtr, _ = cut_last(Xtr, args.last_frac)
+    if ea.iv_hours_p > 0:  # patient clock (hours) for the "window in hours" choice; PAM: none (slot index)
+        ea.times = (obs_times(args.dataset)[tr], obs_times(args.dataset)[te]) if args.dataset in ("P12", "P19") else None
+    proba = np.asarray(run(Xtr, y[tr], Xte, ea, row))
+    if args.last_hours > 0:
+        row["notes"] = f"{row.get('notes', '')} | last_hours={args.last_hours} test only, mean slots kept {kept:.1f}"
+    if args.last_frac > 0:
+        row["notes"] = (f"{row.get('notes', '')} | last_frac={args.last_frac} "
+                        f"{'train+test (matched)' if args.matched else 'test only'}, mean observed slots kept {kept:.1f}")
+    if gone:
+        row["notes"] = f"{row.get('notes', '')} | drop_ratio={args.drop_ratio} {args.drop_mode} fixed sensors {gone}"
     yt, pred = y[te], proba.argmax(1)
-    if args.dataset == "P19":
+    if proba.shape[1] == 2:  # binary (P19, PN12): AUROC / AUPRC
         row.update(auroc=roc_auc_score(yt, proba[:, 1]), auprc=average_precision_score(yt, proba[:, 1]))
     row.update(accuracy=accuracy_score(yt, pred),
                precision=precision_score(yt, pred, average="macro", zero_division=0),

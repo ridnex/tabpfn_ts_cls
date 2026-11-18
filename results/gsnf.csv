@@ -1,0 +1,2 @@
+timestamp,dataset,method,split,auroc,auprc,epochs,best_epoch,load_time,train_time,epoch_time,head_time,test_time,total_time,gpu,host
+2026-11-10T22:31:53+00:00,PN12,gsnf_check,1,0.8617127799736495,0.591520782621672,50,46,1.49,774.93,15.18,81.89,0.57,858.88,NVIDIA A100-SXM4-80GB,gpu109-16-l

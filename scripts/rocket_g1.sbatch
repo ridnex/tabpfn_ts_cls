@@ -1,0 +1,23 @@
+#!/bin/bash
+#SBATCH --job-name=rocket-g1
+#SBATCH --gres=gpu:a100:1
+#SBATCH --cpus-per-task=6
+#SBATCH --mem=90G
+#SBATCH --time=01:00:00
+#SBATCH --output=/ibex/user/zharkyy/tabpfn_ts_cls/logs/%x-%j.out
+#SBATCH --error=/ibex/user/zharkyy/tabpfn_ts_cls/logs/%x-%j.out
+# RocketPFN no-norm with 1 group only (1000 kernels, 1 TabPFN, default estimators), A100, with static.
+# Accuracy + total time: P12 / P19 / PN12, 5 splits, tag rocketpfn_nonorm_g1_a100 -> results/raindrop_*.csv
+# Timing: full profile split 1 (feat / prep / S1 / S2 / S3 / dec / others) -> results/profile_stages.csv
+set -uo pipefail
+source /ibex/user/zharkyy/tabpfn_ts_cls/scripts/env.sh
+cd "$PROJ"
+echo "GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)  host: $(hostname)"
+R=(--method rocketpfn --rocket-no-norm --groups 1 --tag nonorm_g1_a100 --n-jobs "${SLURM_CPUS_PER_TASK:-6}")
+for s in 1 2 3 4 5; do
+  PYTHONPATH=src "$PY" scripts/eval_raindrop_p12.py "${R[@]}" --split $s
+  PYTHONPATH=src "$PY" scripts/eval_raindrop.py --dataset P19 "${R[@]}" --split $s
+  PYTHONPATH=src "$PY" scripts/eval_raindrop.py --dataset PN12 "${R[@]}" --split $s
+done
+"$PY" scripts/profile_stages.py --exps full --datasets P12,P19,PN12 --method rocketpfn_nonorm --members 1
+echo "===== all done"

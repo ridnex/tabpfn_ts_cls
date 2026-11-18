@@ -1,0 +1,4 @@
+timestamp,dataset,n,C,L,groups,kernels,cpu_threads,cpu_s,cpu_interp_s,gpu_s,gpu_interp_s,speedup,gpu_peak_gb,identical,cells_off,gpu,host
+2026-11-10T21:46:02+00:00,P12,10789,36,215,1,1000,6,21.51,4.22,1.81,0.059,11.9,5.72,True,0.0,NVIDIA A100-SXM4-80GB,gpu202-16-l
+2026-11-10T21:46:26+00:00,P19,34923,34,60,1,1000,6,22.16,8.28,0.613,0.148,36.1,4.89,True,0.0,NVIDIA A100-SXM4-80GB,gpu202-16-l
+2026-11-10T21:46:32+00:00,PN12,3597,37,202,1,1000,6,5.81,0.98,0.636,0.015,9.1,1.85,True,0.0,NVIDIA A100-SXM4-80GB,gpu202-16-l
