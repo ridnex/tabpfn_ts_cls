@@ -194,6 +194,30 @@ def run_flat(Xtr, ytr, Xte, args, info):
     return p
 
 
+def single_channel(kernels, n_channels: int, seed: int):
+    """aeon Rocket kernels -> one channel per kernel (no channel mixing). Length, bias, dilation and padding
+    kept; weights = the kernel's first channel block (already mean-centred by aeon); the channel is drawn
+    uniformly at random (rng seed 50_000 + seed)."""
+    w, ln, b, dil, pad, nch, _ = kernels
+    st = np.concatenate([[0], np.cumsum(ln.astype(np.int64) * nch)[:-1]])
+    w1 = np.concatenate([w[a:a + l] for a, l in zip(st, ln)]).astype(np.float32)
+    ch = np.random.default_rng(50_000 + seed).integers(0, n_channels, len(ln)).astype(np.int32)
+    return w1, ln, b, dil, pad, np.ones_like(nch), ch
+
+
+def kernel_intervals(kernels, L: int, seed: int):
+    """One fixed random interval [a, b) per kernel, the same for every series. Length log-uniform in
+    [max(span, L // 64, 3), L] (as our window sampler, but never shorter than the kernel's span
+    (length - 1) * dilation + 1), start uniform. The kernel itself is unchanged."""
+    _, ln, _, dil, _, _, _ = kernels
+    span = (ln.astype(np.int64) - 1) * dil + 1
+    lo = np.minimum(L, np.maximum(span, max(3, L // 64)))
+    rng = np.random.default_rng(seed)
+    length = np.exp(rng.uniform(np.log(lo), np.log(L))).round().astype(int).clip(lo, L)
+    a = (rng.random(len(ln)) * (L - length + 1)).astype(int)
+    return a, a + length
+
+
 def run_rocketpfn(Xtr, ytr, Xte, args, info):
     from aeon.transformations.collection.convolution_based import Rocket
 
@@ -203,6 +227,15 @@ def run_rocketpfn(Xtr, ytr, Xte, args, info):
     pre = None
     if args.rocket_masked:
         assert args.rocket_no_norm, "--rocket-masked: real observations only, no normalisation"
+    if args.rocket_single_channel:
+        assert args.rocket_gpu or args.rocket_masked, "--rocket-single-channel: GPU path only"
+        info["notes"] = f"{info.get('notes', '')} single-channel kernels (1 uniform random channel each)".strip()
+    if args.rocket_stats != "both" or args.rocket_intervals:
+        assert args.rocket_gpu or args.rocket_masked, "--rocket-stats / --rocket-intervals: GPU path only"
+    if args.rocket_stats == "max":
+        info["notes"] = f"{info.get('notes', '')} max only (ppv dropped)".strip()
+    if args.rocket_intervals:
+        info["notes"] = f"{info.get('notes', '')} random interval per kernel".strip()
     if args.rocket_gpu or args.rocket_masked:
         # same kernels as aeon (Rocket.fit only draws them), features on the GPU: identical numbers
         import torch
@@ -217,8 +250,14 @@ def run_rocketpfn(Xtr, ytr, Xte, args, info):
         Gtr, Gte = RocketGPU(Itr, masked=args.rocket_masked), RocketGPU(Ite, masked=args.rocket_masked)
         pre = []
         for g in range(args.groups):
-            k = Rocket(n_kernels=args.kernels, random_state=g).fit(np.zeros_like(Xtr[:1], np.float64)).kernels  # shape only
-            pre.append((Gtr.transform(k), Gte.transform(k)))
+            k = Rocket(n_kernels=args.kernels, random_state=g + 1000 * args.rocket_seed).fit(np.zeros_like(Xtr[:1], np.float64)).kernels  # shape only
+            if args.rocket_single_channel:
+                k = single_channel(k, Xtr.shape[1], g)
+            iv = kernel_intervals(k, Xtr.shape[-1], 60_000 + g) if args.rocket_intervals else None
+            Ftr, Fte = Gtr.transform(k, iv), Gte.transform(k, iv)
+            if args.rocket_stats == "max":  # columns are (ppv, max) per kernel
+                Ftr, Fte = Ftr[:, 1::2], Fte[:, 1::2]
+            pre.append((Ftr, Fte))
         del Gtr, Gte, Itr, Ite
         torch.cuda.empty_cache()
         print(f"  gpu rocket features: {args.groups} groups in {time.perf_counter() - t0:.1f}s", flush=True)
@@ -228,7 +267,7 @@ def run_rocketpfn(Xtr, ytr, Xte, args, info):
     tp = 0.0
     proba, n_est = 0.0, []
     for g in range(args.groups):
-        seed = g  # matches RocketPFNClassifier(random_state=0): seed = 0 * 1000 + g
+        seed = g + 1000 * args.rocket_seed  # 0: matches RocketPFNClassifier(random_state=0) = 0 * 1000 + g
         t0 = time.perf_counter()
         if pre is not None:
             Ztr, Zte = pre[g]
@@ -339,21 +378,56 @@ def run_stage0(Xtr, ytr, Xte, args, info):
     return np.mean(probas, 0)
 
 
+def tabpfn_v1_proba(Ftr, ytr, Fte, n_static, seed, n_conf, test_chunk=2000):
+    """TabPFN v1 (2022, third_party_v1; caller puts it first on sys.path). v1 takes <= 100 columns, so the
+    question columns are split into ceil(n_q / (100 - n_static)) equal chunks, each with all static columns;
+    one v1 fit per chunk, probabilities averaged. v1 has no train-size cap here (overwrite_warning)."""
+    from tabpfn import TabPFNClassifier
+    assert not hasattr(__import__("tabpfn"), "TabPFNRegressor"), "TabPFN v3 imported, expected v1"
+    n_q = Ftr.shape[1] - n_static
+    st = np.arange(n_q, Ftr.shape[1])
+    groups = np.array_split(np.arange(n_q), int(np.ceil(n_q / (100 - n_static))))
+    import torch
+    clf = TabPFNClassifier(device="cuda" if torch.cuda.is_available() else "cpu",
+                           N_ensemble_configurations=n_conf, seed=seed)
+    out = 0.0
+    for g in groups:
+        c = np.r_[g, st]
+        clf.fit(Ftr[:, c], ytr, overwrite_warning=True)
+        out = out + np.concatenate([clf.predict_proba(Fte[i:i + test_chunk, c])
+                                    for i in range(0, len(Fte), test_chunk)])
+    return out / len(groups)
+
+
 def run_interval(Xtr, ytr, Xte, args, info):
     """Idea 1: K random (channel, window, stat) questions answered on real points only
     (NaN kept, no interpolation) -> official TabPFN-3 (own NaN handling, all columns seen).
     --iv-members members, each with its own questions; probabilities averaged."""
-    from tsfm.model.intervals import STATS, STATS_EXT, interval_features, sample_questions
+    from tsfm.model.intervals import (POOL, SHAPE, STATS, STATS_EXT, STATS_POOL, STATS_SHAPE, interval_features,
+                                      sample_questions)
 
     Xtr, Xte = nan_pool(Xtr, args.rocket_max_len), nan_pool(Xte, args.rocket_max_len)
     info["length_used"] = Xtr.shape[-1]
     C, L = Xtr.shape[1:]
     tf = tp = 0.0
     proba = 0.0
-    n_stats = len(STATS_EXT if args.iv_stats == "ext" else STATS)
+    n_stats = len({"ext": STATS_EXT, "pool": STATS_POOL, "shape": STATS_SHAPE}.get(args.iv_stats, STATS))
+    pool = args.iv_stats == "pool"
+    shape = args.iv_stats == "shape"
+    assert args.iv_gpu or not (pool or shape), "--iv-stats pool / shape need --iv-gpu"
+    shape_x = args.iv_shape_extra
+    assert not shape_x or (args.iv_gpu and not pool), "--iv-shape-extra needs --iv-gpu, not with pool"
 
     def questions(i):
         q = sample_questions(C, L, args.iv_k, np.random.default_rng(i + 1000 * args.iv_seed), n_stats)
+        if pool:  # pool stat indices 7..10 -> after the ext stats in STATS_ALL
+            q = q[:3] + (np.where(q[3] >= len(STATS), q[3] + len(STATS_EXT) - len(STATS), q[3]),)
+        if shape:  # shape stat indices 7..11 -> after ext + pool stats in STATS_ALL
+            q = q[:3] + (np.where(q[3] >= len(STATS), q[3] + len(STATS_EXT) + len(POOL) - len(STATS), q[3]),)
+        if shape_x:  # + shape_x extra questions on the 5 shape stats only (own stream: base questions unchanged)
+            e = sample_questions(C, L, shape_x, np.random.default_rng(95_000 + i + 1000 * args.iv_seed), len(SHAPE))
+            e = e[:3] + (e[3] + len(STATS_EXT) + len(POOL),)
+            q = tuple(np.concatenate([x, y]) for x, y in zip(q, e))
         if args.iv_sort:  # neighbouring columns = same channel, nearby windows
             o = np.lexsort((q[3], q[2] - q[1], q[1] + q[2], q[0]))
             q = tuple(a[o] for a in q)
@@ -385,6 +459,8 @@ def run_interval(Xtr, ytr, Xte, args, info):
     xparts = args.iv_tr_p > 0 or args.iv_filt_p > 0 or args.iv_cmp_p > 0
     assert args.iv_gpu or not xparts, "--iv-tr-p / --iv-filt-p / --iv-cmp-p need --iv-gpu"
     assert not (xparts and extra), "extra parts and hours/end choices not combined"
+    assert not ((pool or shape or shape_x) and (xparts or extra)), \
+        "--iv-stats pool / shape / --iv-shape-extra not combined with extra parts / hours / end"
     pre, n_est = None, []
     assert args.iv_gpu or not args.iv_global_stats, "--iv-global-stats needs --iv-gpu"
     assert args.iv_gpu or not extra, "--iv-hours-p / --iv-end-p need --iv-gpu"
@@ -398,6 +474,19 @@ def run_interval(Xtr, ytr, Xte, args, info):
         Gtr = IntervalGPU(Xtr, times=None if tm is None else tm[0], horizon=H)
         Gte = IntervalGPU(Xte, times=None if tm is None else tm[1], horizon=H)
         kw = choices if extra else (lambda i: {})
+        if pool:  # per-question threshold tau = random TRAIN quantile (10..90%) of the question's sensor
+            from tsfm.model.intervals_gpu import sensor_ref
+            qg = sensor_ref(Xtr)["qgrid"]
+
+            def kw(i):
+                fq = np.random.default_rng(80_000 + i + 1000 * args.iv_seed).uniform(0.1, 0.9, args.iv_k)
+                return dict(tau=qg[questions(i)[0], np.rint(fq * 100).astype(int)])
+        if shape or shape_x:  # per-question acf lag (slots), log-uniform in [1, window length / 2] (like ROCKET dilation)
+            def kw(i):
+                q = questions(i)
+                hi = np.maximum((q[2] - q[1]) // 2, 1)
+                u = np.random.default_rng(90_000 + i + 1000 * args.iv_seed).random(len(q[0]))
+                return dict(lag=np.exp(u * np.log(hi + 1)).astype(int).clip(1, hi))
 
         def gtr(i):  # --iv-ctx-drop: member i hides its own random share of the TRAIN observations
             if args.iv_ctx_drop <= 0:
@@ -437,6 +526,13 @@ def run_interval(Xtr, ytr, Xte, args, info):
         t0 = time.perf_counter()
         n_q = Ftr.shape[1]
         Ftr, Fte = add_static(Ftr, Fte, args)
+        if args.iv_v1:  # TabPFN v1 (max 100 cols): questions split into chunks, static in every chunk
+            proba = proba + tabpfn_v1_proba(Ftr, ytr, Fte, Ftr.shape[1] - n_q, i, args.iv_estimators or 1)
+            n_est.append(int(np.ceil(n_q / (100 - (Ftr.shape[1] - n_q)))))
+            tp += time.perf_counter() - t0
+            print(f"  member {i}: cols {Ftr.shape[1]} ({n_est[-1]} v1 chunks) nan {np.isnan(Ftr).mean():.3f} "
+                  f"feat {tf:.0f}s tabpfn {tp:.0f}s", flush=True)
+            continue
         clf = tabpfn(i, all_features=not args.iv_tabpfn_default, n_estimators=args.iv_estimators,
                      autoscale=not args.iv_no_autoscale).fit(Ftr, ytr)
         n_est.append(int(clf.n_estimators_))
@@ -455,6 +551,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
                 notes=f"interval k={args.iv_k}, members={args.iv_members}, "
                       f"estimators={args.iv_estimators or 8} (used {'|'.join(map(str, n_est))}), "
                       f"stats={args.iv_stats}, NaN kept"
+                      + (f", +{shape_x} shape questions" if shape_x else "")
                       + (f", seed {args.iv_seed}" if args.iv_seed else "")
                       + (f", hours_p {args.iv_hours_p} end_p {args.iv_end_p}"
                          f" (clock {'yes' if getattr(args, 'times', None) is not None else 'slot index'})"
@@ -462,7 +559,8 @@ def run_interval(Xtr, ytr, Xte, args, info):
                       + (f", parts tr_p {args.iv_tr_p} filt_p {args.iv_filt_p} cmp_p {args.iv_cmp_p}" if xparts else "")
                       + (f", ctx_drop {args.iv_ctx_drop} (train obs hidden per member)" if args.iv_ctx_drop > 0 else "")
                       + (", +4 global stats/var" if args.iv_global_stats else "")
-                      + (", TabPFN default (200-col cap)" if args.iv_tabpfn_default else ", all_features")
+                      + (f", TabPFN v1 ({args.iv_estimators or 1} ens. config, <=100 cols/chunk, chunks averaged)"
+                         if args.iv_v1 else ", TabPFN default (200-col cap)" if args.iv_tabpfn_default else ", all_features")
                       + (", no estimator auto-scaling" if args.iv_no_autoscale else ""))
     return proba / args.iv_members
 
@@ -495,6 +593,13 @@ def main() -> int:
     p.add_argument("--rocket-masked", action="store_true",
                    help="rocketpfn: no gap filling; GPU Rocket on real observations only (partial "
                         "convolution, NaN if a kernel sees none). Needs --rocket-no-norm")
+    p.add_argument("--rocket-single-channel", action="store_true",
+                   help="rocketpfn: every kernel on ONE channel (uniform random), no channel mixing; GPU path")
+    p.add_argument("--rocket-stats", choices=["both", "max"], default="both",
+                   help="rocketpfn: features kept per kernel; max = drop ppv (1 column per kernel); GPU path")
+    p.add_argument("--rocket-intervals", action="store_true",
+                   help="rocketpfn: every kernel slides only inside its own fixed random interval [a, b) "
+                        "(length log-uniform in [max(span, L/64, 3), L], start uniform; rng 60_000 + group); GPU path")
     p.add_argument("--s0-gap", action="store_true",
                    help="stage0: gap-aware filters on real observations only (no interpolation)")
     p.add_argument("--s0-seed", type=int, default=0, help="stage0: filter seed offset (repeats)")
@@ -506,8 +611,13 @@ def main() -> int:
     p.add_argument("--all-features", action="store_true",
                    help="rocketpfn: each TabPFN member sees all columns (no 200-feature cap)")
     p.add_argument("--iv-k", type=int, default=512, help="interval: random questions per member")
-    p.add_argument("--iv-stats", choices=["base", "ext"], default="base",
-                   help="interval: base 7 stats; ext = + q10/median/q90 + change mean/max|.|/std")
+    p.add_argument("--iv-stats", choices=["base", "ext", "pool", "shape"], default="base",
+                   help="interval: base 7 stats; ext = + q10/median/q90 + change mean/max|.|/std; "
+                        "pool = base + MultiRocket ppv/mpv/mipv/lspv on value > tau (GPU only); "
+                        "shape = base + xrate/acf/rchg/ppos/skew rhythm + shape stats (GPU only)")
+    p.add_argument("--iv-shape-extra", type=int, default=0,
+                   help="interval (GPU): + this many EXTRA questions on the 5 shape stats only (xrate/acf/rchg/"
+                        "ppos/skew), on top of the --iv-k base questions (which stay the same as without it)")
     p.add_argument("--iv-members", type=int, default=8, help="interval: members (own questions each)")
     p.add_argument("--iv-estimators", type=int, default=0,
                    help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")
@@ -525,8 +635,13 @@ def main() -> int:
                    help="interval: keep exactly --iv-estimators (TabPFN auto_scale_n_estimators=False)")
     p.add_argument("--iv-tabpfn-default", action="store_true",
                    help="interval: TabPFN fully default (keep its 200-columns-per-estimator cap + auto-scaled estimators)")
+    p.add_argument("--iv-v1", action="store_true",
+                   help="interval: classify with TabPFN v1 (third_party_v1) instead of TabPFN-3; "
+                        "--iv-estimators = v1 ensemble configs (default 1)")
     p.add_argument("--iv-gpu", action="store_true",
                    help="interval: compute the features on the GPU (same answers, much faster)")
+    p.add_argument("--rocket-seed", type=int, default=0,
+                   help="rocketpfn: kernel + TabPFN seed offset (group g uses g + 1000 * rocket_seed)")
     p.add_argument("--iv-seed", type=int, default=0,
                    help="interval: question seed offset (member i uses seed i + 1000 * iv_seed)")
     p.add_argument("--iv-hours-p", type=float, default=0.0,

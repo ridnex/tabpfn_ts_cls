@@ -23,6 +23,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+if "--iv-v1" in sys.argv:  # TabPFN v1 (patched for new torch/sklearn) shadows the installed TabPFN-3
+    sys.path.insert(0, str(ROOT / "third_party_v1"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from eval_raindrop_p12 import drop_sensors, eval_pyr_args, last_hours, obs_times, run_flat, safe_load  # noqa: E402
 
@@ -37,6 +39,11 @@ CFG = {
 def npz_path(ds: str) -> Path:
     if ds == "PN12":  # PhysioNet12 set-a, scripts/prep_physionet12.py (5 stratified random 80/10/10)
         return ROOT / "data" / "physionet2012" / "pn12.npz"
+    icu = {  # 48 h in-hospital mortality; scripts/prep_{mimic3,mimic4,eicu}.py (5 stratified group 80/10/10)
+        "MIMIC3": "mimic3/mimic3_ihm.npz", "MIMIC4": "mimic4/mimic4_ihm.npz", "EICU": "eicu/eicu_ihm.npz",
+        "MIMIC3K": "mimic3/mimic3_kedgn.npz"}  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
+    if ds in icu:
+        return ROOT / "data" / icu[ds]
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
 
 
@@ -67,7 +74,7 @@ def prep(ds: str) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG) + ["PN12"], required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)

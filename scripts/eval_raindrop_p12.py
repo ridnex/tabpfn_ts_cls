@@ -26,6 +26,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+if "--iv-v1" in sys.argv and str(ROOT / "third_party_v1") not in sys.path:  # TabPFN v1 shadows TabPFN-3
+    sys.path.insert(0, str(ROOT / "third_party_v1"))
 RAW = ROOT / "data" / "raindrop_p12" / "raw" / "P12data"
 NPZ = ROOT / "data" / "raindrop_p12" / "p12_raindrop.npz"
 OUT = ROOT / "results" / "raindrop_p12.csv"

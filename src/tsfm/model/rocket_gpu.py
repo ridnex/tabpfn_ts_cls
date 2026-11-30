@@ -59,7 +59,9 @@ class RocketGPU:
         u = x.unfold(-1, (ln - 1) * d + 1, 1)[..., ::d]                          # (r, C, n_out, ln)
         return u.permute(0, 2, 1, 3).reshape(len(x), n_out, -1)
 
-    def transform(self, kernels) -> np.ndarray:
+    def transform(self, kernels, intervals=None) -> np.ndarray:
+        """intervals: optional (a, b) int arrays, one [a, b) per kernel: the kernel is used only at
+        positions whose taps all lie inside [a, b) (padding never reached); ppv / max over those."""
         weights, lengths, biases, dilations, paddings, n_ch, ch_idx = kernels
         K = len(lengths)
         # dense per-kernel weights (K, C, length) + bias, unpacked from aeon's flat layout
@@ -82,6 +84,12 @@ class RocketGPU:
             b = torch.as_tensor(biases[j].astype(np.float64), dtype=self.dtype, device=self.device)
             jt = torch.as_tensor(j, device=self.device)
             n_out = self.L + 2 * p - (ln - 1) * d
+            pos = None
+            if intervals is not None:  # (n_out, G): first tap at i - p, last at i - p + (ln - 1) * d
+                st = torch.arange(n_out, device=self.device)[:, None] - int(p)
+                ia = torch.as_tensor(intervals[0][j], device=self.device)
+                ib = torch.as_tensor(intervals[1][j], device=self.device)
+                pos = (st >= ia) & (st + (int(ln) - 1) * int(d) < ib)
             step = max(1, int(self.chunk_bytes // (self.C * ln * n_out * 8 * (4 if self.masked else 2))))
             if self.masked:
                 uw = torch.as_tensor(np.stack([U[i] for i in j]), dtype=self.dtype,
@@ -91,12 +99,17 @@ class RocketGPU:
                 s = self._windows(self.X[r0:r0 + step], ln, d, p, n_out) @ w.T  # (r, n_out, G)
                 if not self.masked:
                     s = s + b
-                    out[r0:r0 + step, 2 * jt] = (s > 0).to(self.dtype).mean(1).float()
-                    out[r0:r0 + step, 2 * jt + 1] = s.amax(1).float()
-                    continue
-                n_obs = self._windows(self.M[r0:r0 + step], ln, d, p, n_out) @ uw.T
-                ok = n_obs > 0                                                   # valid positions
-                s = s * (taps / n_obs.clamp(min=1)) + b
+                    if pos is None:
+                        out[r0:r0 + step, 2 * jt] = (s > 0).to(self.dtype).mean(1).float()
+                        out[r0:r0 + step, 2 * jt + 1] = s.amax(1).float()
+                        continue
+                    ok = pos.expand_as(s)
+                else:
+                    n_obs = self._windows(self.M[r0:r0 + step], ln, d, p, n_out) @ uw.T
+                    ok = n_obs > 0                                               # valid positions
+                    s = s * (taps / n_obs.clamp(min=1)) + b
+                    if pos is not None:
+                        ok = ok & pos
                 n_ok = ok.sum(1)
                 ppv = (ok & (s > 0)).sum(1) / n_ok.clamp(min=1)
                 mx = torch.where(ok, s, -torch.inf).amax(1)

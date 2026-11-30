@@ -17,6 +17,21 @@ import numpy as np
 STATS = ("mean", "std", "min", "max", "last", "slope", "count")
 # "ext": + quantiles and stats of the change between consecutive real observations.
 STATS_EXT = STATS + ("q10", "median", "q90", "dmean", "dmaxabs", "dstd")
+# "pool" (GPU only): + MultiRocket pooling stats on "value > tau" (tau = per-question TRAIN quantile of the
+# sensor), over the observed points in the window: ppv share above tau, mpv mean (value - tau) over those,
+# mipv mean relative position of those in the window (-1 if none), lspv longest run of consecutive
+# readings above tau / readings in the window.
+POOL = ("ppv", "mpv", "mipv", "lspv")
+STATS_POOL = STATS + POOL
+# "shape" (GPU only): + rhythm / shape stats over the observed points of the window (no filling):
+#   xrate  mean-crossing rate: sign changes of (v - window mean) between consecutive readings / (n - 1)
+#   acf    autocorrelation at lag k slots (k per question, log-uniform in [1, window/2]); pairs both observed
+#   rchg   relative change: mean |change between consecutive readings| / std
+#   ppos   peak position: (slot of the max - window start) / (window length - 1), first max
+#   skew   skewness: mean((v - mean)^3) / std^3
+SHAPE = ("xrate", "acf", "rchg", "ppos", "skew")
+STATS_SHAPE = STATS + SHAPE
+STATS_ALL = STATS_EXT + POOL + SHAPE  # name lookup by index; "pool" / "shape" questions map their index into this
 
 
 def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS)):

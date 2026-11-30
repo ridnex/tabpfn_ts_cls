@@ -5,3 +5,7 @@ __pycache__/
 *.ckpt
 data/
 third_party/
+results/fm_emb/
+third_party_fm/
+*.cpkt
+*.npy

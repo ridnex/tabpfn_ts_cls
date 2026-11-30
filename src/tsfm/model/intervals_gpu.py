@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .intervals import STATS_EXT
+from .intervals import POOL, SHAPE, STATS_ALL as STATS_EXT
 
 
 def sensor_ref(Xtr: np.ndarray) -> dict:
@@ -60,9 +60,13 @@ class IntervalGPU:
         self.e_hour = torch.as_tensor(np.where(last >= 0, T[np.arange(self.n), last.clip(0)], -np.inf),
                                       device=self.device, dtype=dtype)
 
-    def features(self, q, unit=None, anchor=None) -> np.ndarray:
+    def features(self, q, unit=None, anchor=None, tau=None, lag=None) -> np.ndarray:
+        """tau: (K,) threshold per question, used by the pool stats (ppv, mpv, mipv, lspv) only.
+        lag: (K,) lag in slots per question, used by the shape stat acf only."""
         chan, start, end, stat = (np.asarray(a) for a in q)
         K = len(chan)
+        tau = np.zeros(K) if tau is None else np.asarray(tau, np.float64)
+        lag = np.ones(K, int) if lag is None else np.asarray(lag, int)
         extra = unit is not None or anchor is not None
         unit = np.zeros(K, bool) if unit is None else np.asarray(unit, bool)
         anchor = np.zeros(K, bool) if anchor is None else np.asarray(anchor, bool)
@@ -71,7 +75,8 @@ class IntervalGPU:
         groups = []
         for s in np.unique(stat):
             j = np.flatnonzero(stat == s)
-            g = dict(name=STATS_EXT[s], j=tt(j), c=tt(chan[j]))
+            g = dict(name=STATS_EXT[s], j=tt(j), c=tt(chan[j]), tau=tt(tau[j]).to(self.dtype),
+                     a0=tt(start[j]).to(self.dtype), b0=tt(end[j]).to(self.dtype), lag=tt(lag[j]).long())
             if extra:
                 sc = np.where(unit[j], self.H / self.L, 1.0)                 # slots -> hours
                 g.update(a=tt(start[j] * sc).to(self.dtype), b=tt(end[j] * sc).to(self.dtype),
@@ -89,7 +94,13 @@ class IntervalGPU:
                 v = xr[:, g["c"], :].to(self.dtype)                          # (r, q, L)
                 if not extra:
                     m = torch.isfinite(v) & g["W"]                           # observed & in window
-                    out[r0:r0 + step, g["j"]] = self._stat(g["name"], v, m).float()
+                    if g["name"] in POOL:
+                        out[r0:r0 + step, g["j"]] = self._pool(g["name"], v, m, g["tau"], g["a0"], g["b0"]).float()
+                    elif g["name"] in SHAPE:
+                        out[r0:r0 + step, g["j"]] = self._shape(g["name"], v, m, g["a0"], g["b0"], g["lag"],
+                                                                g["W"]).float()
+                    else:
+                        out[r0:r0 + step, g["j"]] = self._stat(g["name"], v, m).float()
                     continue
                 sl = slice(r0, r0 + step)
                 u = g["u"][None, :, None]
@@ -179,6 +190,77 @@ class IntervalGPU:
                 m = torch.isfinite(v) & g["W"] & (raw > g["lo"]) & (raw < g["hi"])
                 out[r0:r0 + step, g["j"]] = self._stat(g["name"], (v - g["sh"]) / g["sc"], m).float()
         return out.cpu().numpy()
+
+    def _pool(self, s: str, v, m, tau, a, b) -> torch.Tensor:
+        """MultiRocket pooling of "value > tau" over the observed points of the window [a, b) (slot index).
+        Empty window: NaN. Window with readings but none above tau: ppv 0, mpv 0, mipv -1, lspv 0."""
+        nan = torch.tensor(float("nan"), dtype=self.dtype, device=self.device)
+        cnt = m.sum(-1)
+        p = m & (v > tau[None, :, None])
+        npos = p.sum(-1)
+        if s == "ppv":
+            r = npos.to(self.dtype) / cnt.clamp(min=1)
+        elif s == "mpv":
+            r = torch.where(p, v - tau[None, :, None], 0).sum(-1) / npos.clamp(min=1)
+        elif s == "mipv":
+            rel = (self.t - a[:, None]) / (b - a - 1).clamp(min=1)[:, None]      # (q, L) 0..1 in window
+            r = (rel[None] * p).sum(-1) / npos.clamp(min=1)
+            r = torch.where(npos > 0, r, -1.0)
+        else:  # lspv: runs over consecutive READINGS (missing slots are skipped, not breaks)
+            c = torch.cumsum(p.to(torch.int32), -1)
+            reset = torch.cummax(torch.where(m & ~p, self.t.long(), -1), -1).values
+            base = torch.where(reset >= 0, c.gather(-1, reset.clamp(min=0)), 0)
+            r = (c - base).amax(-1).to(self.dtype) / cnt.clamp(min=1)
+        return torch.where(cnt > 0, r.to(self.dtype), nan)
+
+    def _shape(self, s: str, v, m, a, b, lag, W) -> torch.Tensor:
+        """Rhythm / shape stats on the observed points of the window [a, b) (slot index), no filling.
+        NaN when undefined: xrate / rchg need >= 2 readings, skew >= 3, ppos >= 1, acf >= 3 observed pairs.
+        Constant window (std 0): rchg 0, skew 0, acf NaN."""
+        nan = torch.tensor(float("nan"), dtype=self.dtype, device=self.device)
+        cnt = m.sum(-1)
+        n = cnt.clamp(min=1)
+        v0 = torch.where(m, v, 0)
+        mean = v0.sum(-1) / n
+        if s == "ppos":
+            idx = torch.where(m, v, -float("inf")).argmax(-1).to(self.dtype)   # first max
+            r = (idx - a[None]) / (b - a - 1).clamp(min=1)[None]
+            return torch.where(cnt > 0, r, nan)
+        dev = torch.where(m, v - mean[..., None], 0)
+        sd = ((dev ** 2).sum(-1) / n).sqrt()
+        if s == "skew":
+            r = (dev ** 3).sum(-1) / n / torch.where(sd > 0, sd, 1) ** 3
+            return torch.where(cnt >= 3, torch.where(sd > 0, r, 0), nan)
+        if s == "acf":  # pairs (t, t + k), both observed and inside the window; Pearson over the pairs
+            L = v.shape[-1]
+            j = (self.t.long()[None, :] + lag[:, None]).clamp(max=L - 1)          # (q, L)
+            jj = j[None].expand(v.shape[0], -1, -1)
+            ok = m & m.gather(-1, jj) & ((self.t.long()[None, :] + lag[:, None]) < L)[None]
+            x = torch.where(ok, v, 0)
+            y = torch.where(ok, v.gather(-1, jj), 0)
+            np_ = ok.sum(-1)
+            k = np_.clamp(min=1)
+            mx, my = x.sum(-1) / k, y.sum(-1) / k
+            dx = torch.where(ok, x - mx[..., None], 0)
+            dy = torch.where(ok, y - my[..., None], 0)
+            vx, vy = (dx ** 2).sum(-1), (dy ** 2).sum(-1)
+            ok2 = (np_ >= 3) & (vx > 0) & (vy > 0)
+            r = (dx * dy).sum(-1) / torch.where(ok2, (vx * vy).sqrt(), 1)
+            return torch.where(ok2, r, nan)
+        # consecutive readings inside the window
+        idx = torch.where(m, self.t.long(), -1)
+        prev = torch.cummax(idx, -1).values
+        prev = torch.cat([torch.full_like(prev[..., :1], -1), prev[..., :-1]], -1)
+        ok = m & (prev >= 0)
+        pv = v.gather(-1, prev.clamp(min=0))
+        if s == "xrate":
+            pos = v >= mean[..., None]
+            ppos = pv >= mean[..., None]
+            r = (ok & (pos != ppos)).sum(-1).to(self.dtype) / (cnt - 1).clamp(min=1)
+            return torch.where(cnt >= 2, r, nan)
+        # rchg
+        r = torch.where(ok, (v - pv).abs(), 0).sum(-1) / (cnt - 1).clamp(min=1) / torch.where(sd > 0, sd, 1)
+        return torch.where(cnt >= 2, torch.where(sd > 0, r, 0), nan)
 
     def _window(self, a, b):
         t = torch.arange(self.L, device=self.device)
