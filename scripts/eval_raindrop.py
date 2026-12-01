@@ -41,7 +41,8 @@ def npz_path(ds: str) -> Path:
         return ROOT / "data" / "physionet2012" / "pn12.npz"
     icu = {  # 48 h in-hospital mortality; scripts/prep_{mimic3,mimic4,eicu}.py (5 stratified group 80/10/10)
         "MIMIC3": "mimic3/mimic3_ihm.npz", "MIMIC4": "mimic4/mimic4_ihm.npz", "EICU": "eicu/eicu_ihm.npz",
-        "MIMIC3K": "mimic3/mimic3_kedgn.npz"}  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
+        "MIMIC3K": "mimic3/mimic3_kedgn.npz",  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
+        "MIMIC4V": "mimic4/mimic4_ivpvae.npz", "EICUV": "eicu/eicu_ivpvae.npz"}  # IVP-VAE / GSNF: prep_ivpvae.py
     if ds in icu:
         return ROOT / "data" / icu[ds]
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
@@ -74,7 +75,7 @@ def prep(ds: str) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU"], required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)
