@@ -1,4 +1,4 @@
-"""Other "time series -> table -> TabPFN" methods on the Raindrop protocol (P12 / P19), NO filling.
+"""Other "time series -> table -> TabPFN" methods on the Raindrop protocol (P12 / P19 / PAM), NO filling.
 
     python scripts/eval_featpfn.py --dataset P12 --split 1 --method masht
     python scripts/eval_featpfn.py --dataset P19 --split 1 --method ts2_c22
@@ -12,7 +12,8 @@ Methods (features; then TabPFN-3 fully default: 8 estimators, 200-col cap, auto-
             computed once per dataset and cached (data/raindrop_<ds>/c22_<ds>.npy).
 - ts2_mr  : TS2TabPFN MultiROCKET-TabPFN: MultiRocket, aeon default n_kernels=6250 (49,728 features),
             or --mr-kernels for a smaller budget. Masked GPU version.
-Static columns appended (as for every method). Results -> results/raindrop_{p12,p19}.csv.
+Static columns appended (as for every method; PAM has none). Results -> results/raindrop_{p12,p19,pam}.csv.
+Metrics: binary AUROC / AUPRC; PAM (8 classes) accuracy / macro precision / recall / F1 (as eval_raindrop.py).
 """
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ def catch22_real(X: np.ndarray, n_jobs: int) -> np.ndarray:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["P12", "P19"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
     p.add_argument("--split", type=int, default=1)
     p.add_argument("--method", choices=["masht", "ts2_c22", "ts2_mr"], required=True)
     p.add_argument("--budget", type=int, default=2000, help="masht: total features (half MultiRocket, half Hydra)")
@@ -61,7 +62,8 @@ def main() -> int:
     args = p.parse_args()
 
     import torch
-    from sklearn.metrics import average_precision_score, roc_auc_score
+    from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, precision_score,
+                                 recall_score, roc_auc_score)
     from tabpfn import TabPFNClassifier
 
     from tsfm.model.masht_gpu import MaskedHydra, MaskedMultiRocket
@@ -111,19 +113,25 @@ def main() -> int:
     tp = time.perf_counter() - t1
     name = args.method + (f"_{args.tag}" if args.tag else "")
     row = dict(timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"), method=name,
-               split=args.split, auroc=roc_auc_score(y[te], proba[:, 1]),
-               auprc=average_precision_score(y[te], proba[:, 1]), n_train=len(tr), n_test=len(te),
+               split=args.split, n_train=len(tr), n_test=len(te),
                n_features=Ftr.shape[1], total_time=round(time.perf_counter() - t0, 1),
                gpu=torch.cuda.get_device_name(0), host=socket.gethostname(),
                notes=f"{info}; NaN kept; TabPFN default (estimators used {clf.n_estimators_}); "
                      f"feat {tf:.1f}s tabpfn {tp:.1f}s")
+    yt, pred = y[te], proba.argmax(1)
+    if proba.shape[1] == 2:  # binary (P12, P19): AUROC / AUPRC, as before
+        row.update(auroc=roc_auc_score(yt, proba[:, 1]), auprc=average_precision_score(yt, proba[:, 1]))
+    else:  # PAM: as eval_raindrop.py
+        row.update(accuracy=accuracy_score(yt, pred), precision=precision_score(yt, pred, average="macro", zero_division=0),
+                   recall=recall_score(yt, pred, average="macro"), f1=f1_score(yt, pred, average="macro"))
     out = ROOT / "results" / f"raindrop_{args.dataset.lower()}.csv"
     with open(out, newline="") as f:
         fields = next(csv.reader(f))
     with open(out, "a", newline="") as f:
         csv.DictWriter(f, fieldnames=fields, extrasaction="ignore").writerow(row)
-    print(f"[ok] {args.dataset} {name} split {args.split} auroc {row['auroc']:.4f} auprc {row['auprc']:.4f} "
-          f"time {row['total_time']}s (feat {tf:.0f}s, tabpfn {tp:.0f}s, est {clf.n_estimators_})", flush=True)
+    print(f"[ok] {args.dataset} {name} split {args.split} "
+          + " ".join(f"{k} {row[k]:.4f}" for k in ("auroc", "auprc", "accuracy", "f1") if k in row)
+          + f" time {row['total_time']}s (feat {tf:.0f}s, tabpfn {tp:.0f}s, est {clf.n_estimators_})", flush=True)
     return 0
 
 
