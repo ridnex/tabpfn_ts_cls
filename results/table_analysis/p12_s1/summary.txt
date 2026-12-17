@@ -1,0 +1,210 @@
+P12 split 1: train 9590 test 1199, 8 members x (256 questions + 9 static)
+
+== Missingness (train, all members)
+        cols_with_missing  n_cols  mean_missing
+member                                         
+0                     217     265         0.637
+1                     208     265         0.585
+2                     227     265         0.655
+3                     214     265         0.626
+4                     226     265         0.632
+5                     227     265         0.653
+6                     221     265         0.642
+7                     228     265         0.684
+share of cells missing (all members): 0.639
+columns by missing share:
+missing_tr
+(-0.001, 0.0]    352
+(0.0, 0.1]       107
+(0.1, 0.25]       51
+(0.25, 0.5]      224
+(0.5, 0.75]      211
+(0.75, 0.9]      212
+(0.9, 0.99]      380
+(0.99, 1.0]      583
+mean missing by stat:
+stat
+count    0.000
+last     0.755
+max      0.747
+mean     0.706
+min      0.744
+slope    0.827
+std      0.839
+mean missing by sensor:
+sensor
+HR             0.429
+SysABP         0.486
+Temp           0.511
+GCS            0.523
+FiO2           0.532
+DiasABP        0.545
+NIDiasABP      0.546
+HCT            0.568
+Na             0.577
+MechVent       0.583
+K              0.583
+Urine          0.595
+NIMAP          0.595
+MAP            0.598
+BUN            0.600
+HCO3           0.605
+Glucose        0.618
+PaO2           0.624
+Platelets      0.628
+Mg             0.654
+NISysABP       0.667
+Creatinine     0.677
+AST            0.689
+pH             0.697
+WBC            0.726
+PaCO2          0.743
+Lactate        0.754
+Bilirubin      0.766
+RespRate       0.780
+SaO2           0.789
+ALT            0.797
+ALP            0.807
+TroponinI      0.851
+Cholesterol    0.864
+Albumin        0.867
+TroponinT      0.896
+
+== Correlation, member 0 (Spearman, pairwise complete, >= 100 shared rows)
+pairs: 34980, undefined (too few shared rows / constant): 19651
+|r| mean 0.082, median 0.051, share |r|>0.9: 0.002, share |r|>0.5: 0.012
+  same sensor                pairs    422  mean |r| 0.306  share |r|>0.9 0.073
+  diff sensor                pairs  14907  mean |r| 0.075  share |r|>0.9 0.000
+  same sensor + same stat    pairs     61  mean |r| 0.560  share |r|>0.9 0.230
+  same sensor, diff stat     pairs    361  mean |r| 0.264  share |r|>0.9 0.047
+mean |r| between stats (same sensor only):
+       mean   std   min   max  last  slope  count
+mean   0.80  0.27  0.62  0.74  0.62   0.14   0.17
+std    0.27  0.67  0.14  0.47  0.35   0.07   0.08
+min    0.62  0.14  0.78  0.69  0.61   0.11   0.11
+max    0.74  0.47  0.69  0.80  0.64   0.15   0.12
+last   0.62  0.35  0.61  0.64  0.79   0.17   0.07
+slope  0.14  0.07  0.11  0.15  0.17   0.31   0.04
+count  0.17  0.08  0.11  0.12  0.07   0.04   0.22
+full columns (no missing): 48 of 265 -> K|count|22-185, TroponinT|count|13-133, Cholesterol|count|179-182, NIMAP|count|87-129, Creatinine|count|46-103, Glucose|count|153-169, NISysABP|count|120-125, SysABP|count|190-202, NIDiasABP|count|121-159, Creatinine|count|122-130, MechVent|count|58-65, Platelets|count|78-131, pH|count|187-194, GCS|count|110-186, NIDiasABP|count|5-184, NISysABP|count|17-208, RespRate|count|138-161, HCT|count|158-162, AST|count|16-29, K|count|8-17, SaO2|count|78-211, HCT|count|124-157, Na|count|80-179, Albumin|count|15-53, NIMAP|count|110-214, Temp|count|56-59, Albumin|count|97-146, Glucose|count|111-171, BUN|count|121-145, GCS|count|70-152, MechVent|count|36-165, BUN|count|152-187, ALP|count|33-37, DiasABP|count|23-39, WBC|count|100-125, TroponinT|count|118-144, FiO2|count|118-125, PaO2|count|53-145, DiasABP|count|154-193, Platelets|count|17-166 ...
+  full-columns |r| mean 0.124, share |r|>0.9: 0.002
+top 15 |label corr| (all columns, member 0):
+GCS|min|130-160          -0.472
+Lactate|min|68-177        0.362
+GCS|mean|69-74           -0.348
+Lactate|max|68-155        0.328
+Creatinine|max|123-166    0.272
+BUN|max|108-138           0.269
+GCS|mean|5-215           -0.254
+HCO3|mean|78-111         -0.225
+BUN|max|26-79             0.221
+GCS|min|33-41            -0.219
+Urine|max|33-101         -0.214
+Lactate|last|7-201        0.205
+GCS|min|22-56            -0.193
+Lactate|min|13-172        0.189
+Lactate|last|0-211        0.186
+top 10 |missing-vs-label corr| (all members):
+      member    sensor  stat  start  end  missing_tr  missing_label_corr
+1021       3      FiO2   std     59  155       0.636              -0.188
+1873       7      FiO2   min     64  107       0.635              -0.185
+480        1  MechVent   std     47   88       0.558              -0.185
+439        1      FiO2   min     55   70       0.559              -0.179
+249        0  MechVent   min     53  159       0.545              -0.173
+1604       6      FiO2  mean     45  148       0.479              -0.172
+1464       5      FiO2  mean     48   62       0.517              -0.172
+563        2  MechVent   max     50  163       0.525              -0.171
+2088       7  MechVent  mean     71  207       0.716              -0.169
+1393       5  MechVent  last     71  162       0.716              -0.169
+
+== XGBoost SHAP (mean |SHAP| on test, summed over columns, averaged over members)
+XGBoost AUROC per member: 0.8621 0.8668 0.8596 0.8681 0.8747 0.8743 0.8722 0.8692
+by stat (share of total |SHAP|):
+        share  n_cols  per_col
+stat                          
+mean    0.254     276    1.952
+last    0.159     278    1.209
+static  0.157      72    4.608
+max     0.135     295    0.969
+min     0.124     299    0.881
+slope   0.070     293    0.508
+std     0.066     311    0.447
+count   0.036     296    0.256
+by sensor (share of total |SHAP|):
+             share  n_cols  per_col
+sensor                             
+GCS          0.153      57    5.699
+Age          0.071       8   18.926
+Urine        0.071      56    2.700
+BUN          0.060      62    2.054
+Temp         0.049      67    1.552
+HR           0.043      57    1.600
+ICUType=2    0.040       8   10.477
+RespRate     0.035      55    1.354
+Na           0.029      61    1.008
+FiO2         0.028      56    1.054
+Creatinine   0.026      75    0.721
+Weight       0.025       8    6.677
+Bilirubin    0.022      76    0.607
+Lactate      0.022      51    0.895
+NIMAP        0.021      64    0.695
+SysABP       0.019      54    0.732
+NIDiasABP    0.019      53    0.741
+PaCO2        0.018      63    0.597
+Glucose      0.017      44    0.814
+Platelets    0.017      57    0.616
+HCO3         0.017      62    0.566
+MAP          0.016      71    0.491
+PaO2         0.016      42    0.827
+NISysABP     0.016      40    0.866
+WBC          0.016      55    0.629
+K            0.014      70    0.438
+pH           0.013      47    0.603
+ALP          0.013      71    0.376
+Mg           0.013      48    0.554
+HCT          0.012      54    0.466
+SaO2         0.011      62    0.380
+ICUType=3    0.010       8    2.578
+MechVent     0.009      55    0.342
+DiasABP      0.008      46    0.351
+Albumin      0.007      57    0.253
+Height       0.005       8    1.355
+TroponinT    0.005      49    0.202
+ALT          0.004      50    0.189
+AST          0.004      58    0.155
+ICUType=4    0.003       8    0.726
+ICUType=1    0.002       8    0.535
+TroponinI    0.002      50    0.083
+Gender=0     0.001       8    0.138
+Gender=1     0.000       8    0.063
+Cholesterol  0.000      53    0.005
+by win_bin (share of total |SHAP|):
+          share  n_cols  per_col
+win_bin                         
+>L/2      0.389     359    2.297
+L/16-L/4  0.202     683    0.627
+L/4-L/2   0.163     326    1.062
+static    0.157      72    4.608
+<L/16     0.089     680    0.277
+top 20 columns:
+      member sensor    stat  start  end  missing_tr  label_corr  shap_mean_abs
+915        3    GCS    last     13  185      0.0157     -0.3336         0.7184
+1913       7    GCS    mean      7  203      0.0153     -0.2572         0.6045
+1509       5    GCS    mean     44  101      0.0608     -0.3012         0.5870
+496        1    GCS    mean     30   60      0.0222     -0.2512         0.5661
+252        0    GCS    mean      5  215      0.0151     -0.2545         0.5417
+1289       4    GCS    last     61   90      0.3591     -0.3555         0.3854
+1051       3    Age  static     -1   -1      0.0000      0.1370         0.3661
+521        1    Age  static     -1   -1      0.0000      0.1370         0.3300
+1745       6  Urine    mean      6  158      0.0293     -0.2275         0.3223
+1201       4    GCS    mean      8  192      0.0153     -0.2587         0.3176
+1338       5  Urine    mean     10  203      0.0304     -0.2250         0.3147
+2111       7    Age  static     -1   -1      0.0000      0.1370         0.3117
+1936       7    BUN    mean      3  161      0.0169      0.2122         0.3103
+1496       5    BUN    last     17   70      0.0374      0.2250         0.3079
+656        2    BUN    mean      1  102      0.0139      0.2117         0.3051
+256        0    Age  static     -1   -1      0.0000      0.1370         0.3039
+202        0    BUN     max     26   79      0.0496      0.2208         0.3030
+1581       5    Age  static     -1   -1      0.0000      0.1370         0.2812
+499        1  Urine     std     14  191      0.0365     -0.2110         0.2766
+1846       6    Age  static     -1   -1      0.0000      0.1370         0.2753

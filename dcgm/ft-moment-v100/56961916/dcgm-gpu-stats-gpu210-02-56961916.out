@@ -1,0 +1,39 @@
+Successfully retrieved statistics for job: 56961916. 
++------------------------------------------------------------------------------+
+| GPU ID: 5                                                                    |
++====================================+=========================================+
+|-----  Execution Stats  ------------+-----------------------------------------|
+| Start Time                         | Wed Dec  2 23:59:59 2026                |
+| End Time                           | Thu Dec  3 14:48:29 2026                |
+| Total Execution Time (sec)         | 53309.8                                 |
+| No. of Processes                   | 1                                       |
++-----  Performance Stats  ----------+-----------------------------------------+
+| Energy Consumed (Joules)           | 1011996                                 |
+| Power Usage (Watts)                | Avg: 279.665, Max: 308.282, Min: 76.458 |
+| Max GPU Memory Used (bytes)        | 34064039936                             |
+| SM Clock (MHz)                     | Avg: 1426, Max: 1500, Min: 1357         |
+| Memory Clock (MHz)                 | Avg: 877, Max: 877, Min: 877            |
+| SM Utilization (%)                 | Avg: 99, Max: 100, Min: 99              |
+| Memory Utilization (%)             | Avg: 38, Max: 52, Min: 32               |
+| PCIe Rx Bandwidth (megabytes)      | Avg: N/A, Max: N/A, Min: N/A            |
+| PCIe Tx Bandwidth (megabytes)      | Avg: N/A, Max: N/A, Min: N/A            |
++-----  Event Stats  ----------------+-----------------------------------------+
+| Single Bit ECC Errors              | 0                                       |
+| Double Bit ECC Errors              | 0                                       |
+| PCIe Replay Warnings               | 0                                       |
+| Critical XID Errors                | 0                                       |
++-----  Slowdown Stats  -------------+-----------------------------------------+
+| Due to - Power (%)                 | 0                                       |
+|        - Thermal (%)               | 0                                       |
+|        - Reliability (%)           | Not Supported                           |
+|        - Board Limit (%)           | Not Supported                           |
+|        - Low Utilization (%)       | Not Supported                           |
+|        - Sync Boost (%)            | 0                                       |
++--  Compute Process Utilization  ---+-----------------------------------------+
+| PID                                | 919515                                  |
+|     Avg SM Utilization (%)         | 98                                      |
+|     Avg Memory Utilization (%)     | 37                                      |
++-----  Overall Health  -------------+-----------------------------------------+
+| Overall Health                     | Healthy                                 |
++------------------------------------+-----------------------------------------+
+

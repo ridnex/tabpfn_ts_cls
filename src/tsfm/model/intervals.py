@@ -32,6 +32,8 @@ STATS_POOL = STATS + POOL
 SHAPE = ("xrate", "acf", "rchg", "ppos", "skew")
 STATS_SHAPE = STATS + SHAPE
 STATS_ALL = STATS_EXT + POOL + SHAPE  # name lookup by index; "pool" / "shape" questions map their index into this
+# "range" (GPU only, --iv-only-stat range): (max - min) / count over the observed points; 1 reading -> 0, none -> NaN
+STATS_ALL = STATS_ALL + ("range",)
 
 
 def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS)):

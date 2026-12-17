@@ -282,6 +282,10 @@ class IntervalGPU:
         if s == "std":
             var = (torch.where(m, v - mean[..., None], 0) ** 2).sum(-1) / n
             return torch.where(cnt >= 2, var.sqrt(), nan)
+        if s == "range":  # (max - min) / count
+            hi = torch.where(m, v, -float("inf")).amax(-1)
+            lo = torch.where(m, v, float("inf")).amin(-1)
+            return torch.where(cnt > 0, (hi - lo) / n, nan)
         if s in ("min", "max"):
             inf = float("inf") if s == "min" else -float("inf")
             r = torch.where(m, v, inf)

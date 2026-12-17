@@ -415,6 +415,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
     pool = args.iv_stats == "pool"
     shape = args.iv_stats == "shape"
     assert args.iv_gpu or not (pool or shape), "--iv-stats pool / shape need --iv-gpu"
+    assert args.iv_gpu or args.iv_only_stat != "range", "--iv-only-stat range needs --iv-gpu"
     shape_x = args.iv_shape_extra
     assert not shape_x or (args.iv_gpu and not pool), "--iv-shape-extra needs --iv-gpu, not with pool"
 
@@ -428,6 +429,9 @@ def run_interval(Xtr, ytr, Xte, args, info):
             e = sample_questions(C, L, shape_x, np.random.default_rng(95_000 + i + 1000 * args.iv_seed), len(SHAPE))
             e = e[:3] + (e[3] + len(STATS_EXT) + len(POOL),)
             q = tuple(np.concatenate([x, y]) for x, y in zip(q, e))
+        if args.iv_only_stat:  # same sensors / windows as the default draw, every question asks this one stat
+            from tsfm.model.intervals import STATS_ALL
+            q = q[:3] + (np.full(len(q[0]), STATS_ALL.index(args.iv_only_stat)),)
         if args.iv_sort:  # neighbouring columns = same channel, nearby windows
             o = np.lexsort((q[3], q[2] - q[1], q[1] + q[2], q[0]))
             q = tuple(a[o] for a in q)
@@ -552,6 +556,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
                       f"estimators={args.iv_estimators or 8} (used {'|'.join(map(str, n_est))}), "
                       f"stats={args.iv_stats}, NaN kept"
                       + (f", +{shape_x} shape questions" if shape_x else "")
+                      + (f", only stat {args.iv_only_stat}" if args.iv_only_stat else "")
                       + (f", seed {args.iv_seed}" if args.iv_seed else "")
                       + (f", hours_p {args.iv_hours_p} end_p {args.iv_end_p}"
                          f" (clock {'yes' if getattr(args, 'times', None) is not None else 'slot index'})"
@@ -618,6 +623,9 @@ def main() -> int:
     p.add_argument("--iv-shape-extra", type=int, default=0,
                    help="interval (GPU): + this many EXTRA questions on the 5 shape stats only (xrate/acf/rchg/"
                         "ppos/skew), on top of the --iv-k base questions (which stay the same as without it)")
+    p.add_argument("--iv-only-stat", choices=["mean", "max", "range"], default=None,
+                   help="interval: every question asks only this stat (sensors / windows as in the default draw); "
+                        "range = (max - min) / count, needs --iv-gpu")
     p.add_argument("--iv-members", type=int, default=8, help="interval: members (own questions each)")
     p.add_argument("--iv-estimators", type=int, default=0,
                    help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")

@@ -3,22 +3,19 @@
 #SBATCH --gres=gpu:v100:1
 #SBATCH --cpus-per-task=6
 #SBATCH --mem=90G
-#SBATCH --time=01:00:00
+#SBATCH --time=02:00:00
 #SBATCH --output=/ibex/user/zharkyy/tabpfn_ts_cls/logs/%x-%j.out
 #SBATCH --error=/ibex/user/zharkyy/tabpfn_ts_cls/logs/%x-%j.out
-# Ours 256-8-1 (all features) vs RocketPFN masked g1, P12 / P19, 5 Raindrop splits, static included:
-# 1) each column alone -> AUROC, 2) column-to-column Spearman, 3) test -> train attention in TabPFN-3.
-# -> results/table_analysis/{summary.csv, summary_5splits.csv, p12_tables.png, p19_tables.png, *_s*.npz}
+# Exp 2: default table (256-8-1 questions + static), split 1, P12 and P19: missingness, Spearman
+# correlations (pairwise complete + full columns only, with label), XGBoost TreeSHAP by sensor / stat / window.
+# -> results/table_analysis/{p12,p19}_s1/
 set -uo pipefail
 source /ibex/user/zharkyy/tabpfn_ts_cls/scripts/env.sh
 cd "$PROJ"
 echo "GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)  host: $(hostname)"
-rm -f results/table_analysis/summary.csv
+rc=0
 for DS in P12 P19; do
-  for s in 1 2 3 4 5; do
-    echo "===== $DS split $s ($(date -u +%T))"
-    PYTHONPATH=src "$PY" scripts/table_analysis.py --dataset $DS --split $s
-  done
+  echo "===== $DS ($(date -u +%T))"
+  "$PY" scripts/table_analysis.py --dataset $DS --split 1 --members 8 || { echo "FAILED $DS"; rc=1; }
 done
-PYTHONPATH=src "$PY" scripts/table_analysis.py --plot
-echo "===== all done ($(date -u +%T))"
+echo "===== done ($(date -u +%T))"; exit $rc

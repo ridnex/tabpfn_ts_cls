@@ -85,7 +85,7 @@ class Moment:
 def main() -> int:
     from eval_raindrop import npz_path
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU"], required=True)
     p.add_argument("--fm", choices=["mantis", "moment"], required=True)
     p.add_argument("--batch", type=int, default=0, help="series per forward (default mantis 2048, moment 512)")
     p.add_argument("--limit", type=int, default=0, help="first N records only (smoke test; output gets a _test suffix)")
