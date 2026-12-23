@@ -37,7 +37,9 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from eval_rotate import NPZ, prep_b  # noqa: E402
 
+NPZ = {**NPZ, "PAM": ROOT / "data/raindrop_pam/pam_raindrop.npz"}
 OUT = ROOT / "results" / "prior_raindrop.csv"
+OUT_MC = ROOT / "results" / "prior_pam.csv"  # multiclass (PAM): accuracy / macro P, R, F1
 
 
 def stratified_subset(y, frac, rng):
@@ -129,19 +131,21 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--exp", choices=["small", "links", "links2", "tabicl"], required=True)
     p.add_argument("--levels", default=",".join(LINKS2))
-    p.add_argument("--dataset", choices=["P12", "P19"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
     p.add_argument("--split", type=int, default=1)
     p.add_argument("--k", type=int, default=256)
     p.add_argument("--members", type=int, default=8)
     p.add_argument("--fracs", default="0.05,0.1,0.25,0.5,1")
     p.add_argument("--draws", type=int, default=3)
+    p.add_argument("--models", default="", help="comma list to keep (e.g. tabpfn3); empty = all")
     p.add_argument("--smoke", action="store_true", help="CPU: no TabPFN / TabICL, nothing written")
     a = p.parse_args()
 
     import torch
     import xgboost as xgb
     from sklearn.linear_model import LogisticRegression
-    from sklearn.metrics import average_precision_score, roc_auc_score
+    from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, precision_score,
+                                 recall_score, roc_auc_score)
 
     import eval_pyr
     from tsfm.model.intervals import STATS, sample_questions
@@ -168,22 +172,22 @@ def main() -> int:
 
     def tabpfn(Ftr, yt, Fte, i):
         clf = eval_pyr.tabpfn(i, all_features=True, n_estimators=1).fit(Ftr, yt)  # = ours 256-8-1
-        return eval_pyr.predict_proba(clf, Fte)[:, 1]
+        return eval_pyr.predict_proba(clf, Fte)
 
     def xgboost(Ftr, yt, Fte, i):
         return xgb.XGBClassifier(n_estimators=100, max_depth=5, learning_rate=0.1, tree_method="hist",
-                                 n_jobs=6, random_state=i).fit(Ftr, yt).predict_proba(Fte)[:, 1]
+                                 n_jobs=6, random_state=i).fit(Ftr, yt).predict_proba(Fte)
 
     def logreg(Ftr, yt, Fte, i):
         Ztr, Zte, Mtr, Mte = prep_b(Ftr, Fte)
         return LogisticRegression(C=1.0, max_iter=5000).fit(np.hstack([Ztr, Mtr]), yt).predict_proba(
-            np.hstack([Zte, Mte]))[:, 1]
+            np.hstack([Zte, Mte]))
 
     def tabicl(n_est):
         def f(Ftr, yt, Fte, i):
             from tabicl import TabICLClassifier
             clf = TabICLClassifier(n_estimators=n_est, device=dev, random_state=i, allow_auto_download=False)
-            return clf.fit(Ftr, yt).predict_proba(Fte)[:, 1]
+            return clf.fit(Ftr, yt).predict_proba(Fte)
         return f
 
     def b_table(f):  # model on the filled + flags table
@@ -228,6 +232,8 @@ def main() -> int:
         models = {**{f"{m}_A": f for m, f in models.items()}, **{f"{m}_B": b_table(f) for m, f in models.items()}}
         conds = [(dict(), lambda F, Ft, i: (F, ytr, Ft))]
 
+    if a.models:
+        models = {m: f for m, f in models.items() if m in a.models.split(",")}
     proba, tm = {}, {}
     for i, (Ftr, Fte) in enumerate(pre):
         t0 = time.perf_counter()
@@ -249,21 +255,28 @@ def main() -> int:
                          dataset=a.dataset, split=a.split, model=m, frac=meta.get("frac", ""),
                          draw=meta.get("draw", ""), n_ctx=meta.get("n_ctx", len(ytr)),
                          pos_ctx=meta.get("pos_ctx", int(ytr.sum())), level=meta.get("level", ""),
-                         auroc=roc_auc_score(yte, pr), auprc=average_precision_score(yte, pr),
+                         **(dict(auroc=roc_auc_score(yte, pr[:, 1]), auprc=average_precision_score(yte, pr[:, 1]))
+                            if pr.shape[1] == 2 else
+                            dict(auroc="", auprc="", accuracy=accuracy_score(yte, pr.argmax(1)),
+                                 precision=precision_score(yte, pr.argmax(1), average="macro", zero_division=0),
+                                 recall=recall_score(yte, pr.argmax(1), average="macro"),
+                                 f1=f1_score(yte, pr.argmax(1), average="macro"))),
                          n_test=len(te), model_time=round(tm[(ci, m)], 1), gpu=gpu, host=socket.gethostname()))
         r = rows[-1]
         print(f"{a.exp} {a.dataset} s{a.split} {m:12s} frac {r['frac']!s:5s} draw {r['draw']!s:2s} "
-              f"level {r['level']:3s} n_ctx {r['n_ctx']:6d} AUROC {r['auroc']:.4f} AUPRC {r['auprc']:.4f}", flush=True)
+              f"level {r['level']:3s} n_ctx {r['n_ctx']:6d} " + (f"AUROC {r['auroc']:.4f} AUPRC {r['auprc']:.4f}" if r['auroc'] != ""
+              else f"acc {r['accuracy']:.4f} F1 {r['f1']:.4f}"), flush=True)
     if a.smoke:
         print("[smoke] not written")
         return 0
-    new = not OUT.exists()
-    with open(OUT, "a", newline="") as f:
+    out = OUT if "accuracy" not in rows[0] else OUT_MC
+    new = not out.exists()
+    with open(out, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         if new:
             w.writeheader()
         w.writerows(rows)
-    print(f"[ok] -> {OUT}")
+    print(f"[ok] -> {out}")
     return 0
 
 

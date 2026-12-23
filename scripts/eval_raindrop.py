@@ -42,7 +42,8 @@ def npz_path(ds: str) -> Path:
     icu = {  # 48 h in-hospital mortality; scripts/prep_{mimic3,mimic4,eicu}.py (5 stratified group 80/10/10)
         "MIMIC3": "mimic3/mimic3_ihm.npz", "MIMIC4": "mimic4/mimic4_ihm.npz", "EICU": "eicu/eicu_ihm.npz",
         "MIMIC3K": "mimic3/mimic3_kedgn.npz",  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
-        "MIMIC4V": "mimic4/mimic4_ivpvae.npz", "EICUV": "eicu/eicu_ivpvae.npz"}  # IVP-VAE / GSNF: prep_ivpvae.py
+        "MIMIC4V": "mimic4/mimic4_ivpvae.npz", "EICUV": "eicu/eicu_ivpvae.npz",
+        "W3": "w3/w3.npz", "TS2C": "timesen2crop/ts2c.npz", "KGS": "kgs/kgs.npz"}  # non-health: prep_{w3,ts2c,kgs}.py; IVP-VAE / GSNF: prep_ivpvae.py
     if ds in icu:
         return ROOT / "data" / icu[ds]
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
@@ -73,9 +74,21 @@ def prep(ds: str) -> None:
           f"split1 {[len(splits[f's1_{p}']) for p in ('train', 'val', 'test')]}")
 
 
+def drop_obs(Xte, ratio: float, seed: int):
+    """Hide a random share of the observed time steps of every TEST series (all channels at once, train untouched);
+    floor(ratio * n_observed) steps -> NaN. Same draw for every method; nested over ratios (seed = split)."""
+    if ratio <= 0:
+        return Xte
+    obs = np.isfinite(Xte).any(1)
+    u = np.where(obs, np.random.default_rng(seed).random(obs.shape), np.inf)
+    rank = u.argsort(1).argsort(1)
+    hide = rank < np.floor(ratio * obs.sum(1) + 1e-9)[:, None]
+    return np.where(hide[:, None, :], np.nan, Xte).astype(Xte.dtype)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV"], required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV", "W3", "TS2C", "KGS"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)
@@ -85,6 +98,8 @@ def main() -> int:
                    help="Raindrop fixed leave-sensors-out on val/test (0.1..0.5); removed sensors = NaN")
     p.add_argument("--drop-mode", choices=["ranked", "random"], default="ranked",
                    help="ranked = Raindrop IG density ranking; random = KEDGN/DBGL uniform fixed set (seed = split)")
+    p.add_argument("--drop-obs", type=float, default=0.0,
+                   help="hide this share of the observed time steps of each test series (1-channel data, e.g. KGS)")
     p.add_argument("--last-hours", type=float, default=0.0,
                    help="new-patient test: test patients keep only their last N hours (train untouched)")
     p.add_argument("--matched", action="store_true",
@@ -120,6 +135,7 @@ def main() -> int:
     t0 = time.perf_counter()
     run = {"interval": eval_pyr.run_interval, "rocketpfn": eval_pyr.run_rocketpfn, "flat": run_flat}[args.method]
     Xte, gone = drop_sensors(X[te], args.dataset, args.drop_ratio, args.drop_mode, args.split)  # val unused (no model selection)
+    Xte = drop_obs(Xte, args.drop_obs, args.split)
     Xte, kept = last_hours(Xte, te, args.dataset, args.last_hours)
     def cut_last(A, frac):  # slot index as the clock: keep slots t > own last observed slot - frac * L
         L = A.shape[-1]
@@ -140,6 +156,9 @@ def main() -> int:
     if args.last_frac > 0:
         row["notes"] = (f"{row.get('notes', '')} | last_frac={args.last_frac} "
                         f"{'train+test (matched)' if args.matched else 'test only'}, mean observed slots kept {kept:.1f}")
+    if args.drop_obs > 0:
+        row["notes"] = (f"{row.get('notes', '')} | drop_obs={args.drop_obs} test only, test missing "
+                        f"{np.isnan(X[te]).mean():.3f} -> {np.isnan(Xte).mean():.3f}")
     if gone:
         row["notes"] = f"{row.get('notes', '')} | drop_ratio={args.drop_ratio} {args.drop_mode} fixed sensors {gone}"
     yt, pred = y[te], proba.argmax(1)

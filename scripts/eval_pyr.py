@@ -71,6 +71,19 @@ def load(name: str):
     return X[tr], y[tr], X[te], y[te]
 
 
+def stat_set(spec: str) -> np.ndarray:
+    """'mean,max' -> indices of those base stats; '-slope' -> all base stats except slope."""
+    from tsfm.model.intervals import STATS
+    names = [x.strip() for x in spec.split(",") if x.strip()]
+    assert names and all(n.lstrip("-") in STATS for n in names), f"bad --iv-stat-set {spec}, stats are {STATS}"
+    if all(n.startswith("-") for n in names):
+        drop = {n[1:] for n in names}
+        names = [n for n in STATS if n not in drop]
+    else:
+        assert not any(n.startswith("-") for n in names), "--iv-stat-set: mix of keep and drop names"
+    return np.array([STATS.index(n) for n in names])
+
+
 def nan_pool(X: np.ndarray, n_out: int) -> np.ndarray:
     """(n, C, L) -> (n, C, n_out) NaN-mean over contiguous time bins."""
     L = X.shape[-1]
@@ -419,6 +432,9 @@ def run_interval(Xtr, ytr, Xte, args, info):
     shape_x = args.iv_shape_extra
     assert not shape_x or (args.iv_gpu and not pool), "--iv-shape-extra needs --iv-gpu, not with pool"
 
+    assert not args.iv_stat_set or (args.iv_stats == "base" and not args.iv_only_stat and not shape_x), \
+        "--iv-stat-set only with base stats, not with --iv-only-stat / --iv-shape-extra"
+
     def questions(i):
         q = sample_questions(C, L, args.iv_k, np.random.default_rng(i + 1000 * args.iv_seed), n_stats)
         if pool:  # pool stat indices 7..10 -> after the ext stats in STATS_ALL
@@ -432,6 +448,11 @@ def run_interval(Xtr, ytr, Xte, args, info):
         if args.iv_only_stat:  # same sensors / windows as the default draw, every question asks this one stat
             from tsfm.model.intervals import STATS_ALL
             q = q[:3] + (np.full(len(q[0]), STATS_ALL.index(args.iv_only_stat)),)
+        if args.iv_stat_set:  # same sensors / windows; questions on a dropped stat get a random kept stat
+            keep = stat_set(args.iv_stat_set)
+            bad = ~np.isin(q[3], keep)
+            r = np.random.default_rng(77_000 + i + 1000 * args.iv_seed)
+            q = q[:3] + (np.where(bad, keep[r.integers(0, len(keep), len(q[3]))], q[3]),)
         if args.iv_sort:  # neighbouring columns = same channel, nearby windows
             o = np.lexsort((q[3], q[2] - q[1], q[1] + q[2], q[0]))
             q = tuple(a[o] for a in q)
@@ -557,6 +578,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
                       f"stats={args.iv_stats}, NaN kept"
                       + (f", +{shape_x} shape questions" if shape_x else "")
                       + (f", only stat {args.iv_only_stat}" if args.iv_only_stat else "")
+                      + (f", stat set {args.iv_stat_set}" if args.iv_stat_set else "")
                       + (f", seed {args.iv_seed}" if args.iv_seed else "")
                       + (f", hours_p {args.iv_hours_p} end_p {args.iv_end_p}"
                          f" (clock {'yes' if getattr(args, 'times', None) is not None else 'slot index'})"
@@ -626,6 +648,10 @@ def main() -> int:
     p.add_argument("--iv-only-stat", choices=["mean", "max", "range"], default=None,
                    help="interval: every question asks only this stat (sensors / windows as in the default draw); "
                         "range = (max - min) / count, needs --iv-gpu")
+    p.add_argument("--iv-stat-set", default=None,
+                   help="interval (base stats): comma list of stats to keep, e.g. 'mean' or 'mean,max', or "
+                        "'-slope' = all 7 except slope. Sensors / windows as in the default draw, K unchanged; "
+                        "questions on a dropped stat are given a random kept stat")
     p.add_argument("--iv-members", type=int, default=8, help="interval: members (own questions each)")
     p.add_argument("--iv-estimators", type=int, default=0,
                    help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")
