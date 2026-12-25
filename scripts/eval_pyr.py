@@ -231,6 +231,48 @@ def kernel_intervals(kernels, L: int, seed: int):
     return a, a + length
 
 
+def combine_stats(Ftr, Fte, mode, nb=100):
+    """RocketPFN columns are (ppv, max) per kernel -> ONE column per kernel. All parameters fit on train rows.
+    ppv: ppv only. ab: max and ppv each ranked into nb train-quantile bins, code = bin_max * nb + bin_ppv
+    (4 digits, exact in float32). pca: first principal component of train-standardised (max, ppv), sign so the
+    max loading is >= 0. NaN in (a kernel saw no observation) -> NaN out."""
+    Ftr, Fte = (np.asarray(F.cpu().numpy() if hasattr(F, "cpu") else F, np.float64) for F in (Ftr, Fte))
+    Ptr, Mtr, Pte, Mte = Ftr[:, 0::2], Ftr[:, 1::2], Fte[:, 0::2], Fte[:, 1::2]
+    if mode == "ppv":
+        return Ptr.astype(np.float32), Pte.astype(np.float32)
+    if mode == "ab":
+        def bins(tr, te):
+            btr, bte = np.full(tr.shape, np.nan), np.full(te.shape, np.nan)
+            q = np.linspace(0, 1, nb + 1)[1:-1]
+            for k in range(tr.shape[1]):
+                col = tr[:, k][np.isfinite(tr[:, k])]
+                if not col.size:
+                    continue
+                e = np.unique(np.quantile(col, q))
+                for B, X in ((btr, tr), (bte, te)):
+                    f = np.isfinite(X[:, k])
+                    B[f, k] = np.searchsorted(e, X[f, k], side="right")
+            return btr, bte
+        (bmtr, bmte), (bptr, bpte) = bins(Mtr, Mte), bins(Ptr, Pte)
+        return (bmtr * nb + bptr).astype(np.float32), (bmte * nb + bpte).astype(np.float32)
+    assert mode == "pca", mode
+    st = [(np.nanmean(A, 0), np.nanstd(A, 0)) for A in (Mtr, Ptr)]
+    z = lambda A, m, sd: (A - m) / np.where(sd > 0, sd, 1)
+    zm, zp = z(Mtr, *st[0]), z(Ptr, *st[1])
+    ok = np.isfinite(zm) & np.isfinite(zp)
+    n = np.maximum(ok.sum(0), 1)
+    a, b, c = (np.where(ok, zm * zm, 0).sum(0) / n, np.where(ok, zm * zp, 0).sum(0) / n,
+               np.where(ok, zp * zp, 0).sum(0) / n)              # 2x2 covariance [[a, b], [b, c]] per kernel
+    lam = (a + c) / 2 + np.sqrt(((a - c) / 2) ** 2 + b ** 2)     # largest eigenvalue
+    wm, wp = np.where(np.abs(b) > 1e-12, b, np.where(a >= c, 1.0, 0.0)), np.where(np.abs(b) > 1e-12, lam - a, np.where(a >= c, 0.0, 1.0))
+    nrm = np.hypot(wm, wp)
+    wm, wp = wm / nrm, wp / nrm
+    sgn = np.where(wm < 0, -1.0, 1.0)
+    wm, wp = wm * sgn, wp * sgn
+    out = lambda M, P: (wm * z(M, *st[0]) + wp * z(P, *st[1])).astype(np.float32)
+    return out(Mtr, Ptr), out(Mte, Pte)
+
+
 def run_rocketpfn(Xtr, ytr, Xte, args, info):
     from aeon.transformations.collection.convolution_based import Rocket
 
@@ -247,6 +289,10 @@ def run_rocketpfn(Xtr, ytr, Xte, args, info):
         assert args.rocket_gpu or args.rocket_masked, "--rocket-stats / --rocket-intervals: GPU path only"
     if args.rocket_stats == "max":
         info["notes"] = f"{info.get('notes', '')} max only (ppv dropped)".strip()
+    if args.rocket_stats in ("ppv", "ab", "pca"):
+        info["notes"] = f"{info.get('notes', '')} one column per kernel: " + {
+            "ppv": "ppv only (max dropped)", "ab": "AB code = maxbin*100 + ppvbin (train quantile bins)",
+            "pca": "first PC of train-standardised (max, ppv)"}[args.rocket_stats]
     if args.rocket_intervals:
         info["notes"] = f"{info.get('notes', '')} random interval per kernel".strip()
     if args.rocket_gpu or args.rocket_masked:
@@ -270,6 +316,8 @@ def run_rocketpfn(Xtr, ytr, Xte, args, info):
             Ftr, Fte = Gtr.transform(k, iv), Gte.transform(k, iv)
             if args.rocket_stats == "max":  # columns are (ppv, max) per kernel
                 Ftr, Fte = Ftr[:, 1::2], Fte[:, 1::2]
+            elif args.rocket_stats in ("ppv", "ab", "pca"):
+                Ftr, Fte = combine_stats(Ftr, Fte, args.rocket_stats)
             pre.append((Ftr, Fte))
         del Gtr, Gte, Itr, Ite
         torch.cuda.empty_cache()
@@ -622,8 +670,8 @@ def main() -> int:
                         "convolution, NaN if a kernel sees none). Needs --rocket-no-norm")
     p.add_argument("--rocket-single-channel", action="store_true",
                    help="rocketpfn: every kernel on ONE channel (uniform random), no channel mixing; GPU path")
-    p.add_argument("--rocket-stats", choices=["both", "max"], default="both",
-                   help="rocketpfn: features kept per kernel; max = drop ppv (1 column per kernel); GPU path")
+    p.add_argument("--rocket-stats", choices=["both", "max", "ppv", "ab", "pca"], default="both",
+                   help="rocketpfn: features kept per kernel; max / ppv = keep one, ab / pca = combine both (1 column per kernel; see combine_stats); GPU path")
     p.add_argument("--rocket-intervals", action="store_true",
                    help="rocketpfn: every kernel slides only inside its own fixed random interval [a, b) "
                         "(length log-uniform in [max(span, L/64, 3), L], start uniform; rng 60_000 + group); GPU path")

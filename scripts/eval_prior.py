@@ -42,10 +42,7 @@ OUT = ROOT / "results" / "prior_raindrop.csv"
 OUT_MC = ROOT / "results" / "prior_pam.csv"  # multiclass (PAM): accuracy / macro P, R, F1
 
 
-def stratified_subset(y, frac, rng):
-    idx = [rng.choice(np.flatnonzero(y == c), max(2, round(frac * (y == c).sum())), replace=False)
-           for c in np.unique(y)]
-    return np.sort(np.concatenate(idx))
+from subsets import stratified_subset  # noqa: E402  (shared with eval_sample.py / mtm_sample.py)
 
 
 def shuffle_within_class(F, y, blocks, rng):
