@@ -71,6 +71,15 @@ def load(name: str):
     return X[tr], y[tr], X[te], y[te]
 
 
+def stat_add(spec: str) -> int:
+    """'+q10' -> index in STATS_ALL of one extra stat (q10, median, q90, dmean, dmaxabs, dstd) added to the 7."""
+    from tsfm.model.intervals import STATS, STATS_ALL, STATS_EXT
+    name = spec[1:].strip()
+    assert spec.startswith("+") and name in STATS_EXT[len(STATS):], \
+        f"bad --iv-stat-set {spec}, add one of {STATS_EXT[len(STATS):]}"
+    return STATS_ALL.index(name)
+
+
 def stat_set(spec: str) -> np.ndarray:
     """'mean,max' -> indices of those base stats; '-slope' -> all base stats except slope."""
     from tsfm.model.intervals import STATS
@@ -460,6 +469,33 @@ def tabpfn_v1_proba(Ftr, ytr, Fte, n_static, seed, n_conf, test_chunk=2000):
     return out / len(groups)
 
 
+def fill_series(X: np.ndarray, mode: str, mu: np.ndarray) -> np.ndarray:
+    """Gap filling per (series, sensor) along the slot axis (ablation of our NaN-kept default).
+    mu: (C,) train mean per sensor (0 if never observed). zero: 0. mean: mu. ffill: last observation carried
+    forward, mu before the first one. linear: straight line between observations, ends held flat (first / last
+    value). A sensor with no observation at all: mu (ffill / linear / mean) or 0 (zero)."""
+    ok = np.isfinite(X)
+    if mode == "zero":
+        return np.where(ok, X, 0).astype(np.float32)
+    m = np.broadcast_to(np.asarray(mu, np.float64)[None, :, None], X.shape)
+    if mode == "mean":
+        return np.where(ok, X, m).astype(np.float32)
+    L = X.shape[-1]
+    t = np.arange(L)
+    prev = np.maximum.accumulate(np.where(ok, t, -1), -1)
+    nxt = np.minimum.accumulate(np.where(ok, t, L)[..., ::-1], -1)[..., ::-1]
+    Xz = np.where(ok, X, 0).astype(np.float64)
+    vp = np.take_along_axis(Xz, prev.clip(0), -1)
+    if mode == "ffill":
+        return np.where(ok, X, np.where(prev >= 0, vp, m)).astype(np.float32)
+    assert mode == "linear", mode
+    vn = np.take_along_axis(Xz, nxt.clip(max=L - 1), -1)
+    hp, hn = prev >= 0, nxt < L
+    w = (t - prev) / np.maximum(nxt - prev, 1)
+    out = np.where(hp & hn, vp + (vn - vp) * w, np.where(hp, vp, np.where(hn, vn, m)))
+    return np.where(ok, X, out).astype(np.float32)
+
+
 def run_interval(Xtr, ytr, Xte, args, info):
     """Idea 1: K random (channel, window, stat) questions answered on real points only
     (NaN kept, no interpolation) -> official TabPFN-3 (own NaN handling, all columns seen).
@@ -470,6 +506,11 @@ def run_interval(Xtr, ytr, Xte, args, info):
     Xtr, Xte = nan_pool(Xtr, args.rocket_max_len), nan_pool(Xte, args.rocket_max_len)
     info["length_used"] = Xtr.shape[-1]
     C, L = Xtr.shape[1:]
+    if args.iv_fill in ("zero", "mean", "ffill", "linear"):  # ablation: fill the series (train mean per sensor)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            mu = np.nan_to_num(np.nanmean(np.swapaxes(Xtr, 0, 1).reshape(C, -1), 1))
+        Xtr, Xte = fill_series(Xtr, args.iv_fill, mu), fill_series(Xte, args.iv_fill, mu)
     tf = tp = 0.0
     proba = 0.0
     n_stats = len({"ext": STATS_EXT, "pool": STATS_POOL, "shape": STATS_SHAPE}.get(args.iv_stats, STATS))
@@ -484,7 +525,8 @@ def run_interval(Xtr, ytr, Xte, args, info):
         "--iv-stat-set only with base stats, not with --iv-only-stat / --iv-shape-extra"
 
     def questions(i):
-        q = sample_questions(C, L, args.iv_k, np.random.default_rng(i + 1000 * args.iv_seed), n_stats)
+        q = sample_questions(C, L, args.iv_k, np.random.default_rng(i + 1000 * args.iv_seed), n_stats, lmin=args.iv_lmin,
+                             lens=args.iv_lens)
         if pool:  # pool stat indices 7..10 -> after the ext stats in STATS_ALL
             q = q[:3] + (np.where(q[3] >= len(STATS), q[3] + len(STATS_EXT) - len(STATS), q[3]),)
         if shape:  # shape stat indices 7..11 -> after ext + pool stats in STATS_ALL
@@ -496,7 +538,11 @@ def run_interval(Xtr, ytr, Xte, args, info):
         if args.iv_only_stat:  # same sensors / windows as the default draw, every question asks this one stat
             from tsfm.model.intervals import STATS_ALL
             q = q[:3] + (np.full(len(q[0]), STATS_ALL.index(args.iv_only_stat)),)
-        if args.iv_stat_set:  # same sensors / windows; questions on a dropped stat get a random kept stat
+        if args.iv_stat_set and args.iv_stat_set.startswith("+"):  # 7 + one stat: same sensors / windows, each
+            # question switches to the new stat with prob 1/8 (own stream) -> all 8 stats equally likely
+            r = np.random.default_rng(78_000 + i + 1000 * args.iv_seed)
+            q = q[:3] + (np.where(r.random(len(q[3])) < 1 / (len(STATS) + 1), stat_add(args.iv_stat_set), q[3]),)
+        elif args.iv_stat_set:  # same sensors / windows; questions on a dropped stat get a random kept stat
             keep = stat_set(args.iv_stat_set)
             bad = ~np.isin(q[3], keep)
             r = np.random.default_rng(77_000 + i + 1000 * args.iv_seed)
@@ -598,6 +644,8 @@ def run_interval(Xtr, ytr, Xte, args, info):
             tf += time.perf_counter() - t0
         t0 = time.perf_counter()
         n_q = Ftr.shape[1]
+        if args.iv_fill == "featzero":  # ablation: series NaN kept, but NaN features (empty windows) -> 0
+            Ftr, Fte = np.nan_to_num(np.asarray(Ftr), nan=0.0), np.nan_to_num(np.asarray(Fte), nan=0.0)
         Ftr, Fte = add_static(Ftr, Fte, args)
         if args.iv_v1:  # TabPFN v1 (max 100 cols): questions split into chunks, static in every chunk
             proba = proba + tabpfn_v1_proba(Ftr, ytr, Fte, Ftr.shape[1] - n_q, i, args.iv_estimators or 1)
@@ -623,7 +671,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
                 n_estimators=args.iv_members,
                 notes=f"interval k={args.iv_k}, members={args.iv_members}, "
                       f"estimators={args.iv_estimators or 8} (used {'|'.join(map(str, n_est))}), "
-                      f"stats={args.iv_stats}, NaN kept"
+                      f"stats={args.iv_stats}, " + ("NaN kept" if args.iv_fill == "none" else f"fill={args.iv_fill}")
                       + (f", +{shape_x} shape questions" if shape_x else "")
                       + (f", only stat {args.iv_only_stat}" if args.iv_only_stat else "")
                       + (f", stat set {args.iv_stat_set}" if args.iv_stat_set else "")
@@ -698,9 +746,16 @@ def main() -> int:
                         "range = (max - min) / count, needs --iv-gpu")
     p.add_argument("--iv-stat-set", default=None,
                    help="interval (base stats): comma list of stats to keep, e.g. 'mean' or 'mean,max', or "
-                        "'-slope' = all 7 except slope. Sensors / windows as in the default draw, K unchanged; "
-                        "questions on a dropped stat are given a random kept stat")
+                        "'-slope' = all 7 except slope, or '+q10' = all 7 plus one of q10/median/q90/dmean/dmaxabs/dstd. "
+                        "Sensors / windows as in the default draw, K unchanged; questions on a dropped stat are given "
+                        "a random kept stat; with '+x' each question switches to x with prob 1/8 (own stream)")
     p.add_argument("--iv-members", type=int, default=8, help="interval: members (own questions each)")
+    p.add_argument("--iv-fill", choices=["none", "zero", "mean", "ffill", "linear", "featzero"], default="none",
+                   help="interval ablation: fill series gaps before the questions (train mean per sensor), or featzero = NaN features -> 0")
+    p.add_argument("--iv-lens", choices=["both", "short", "long", "full"], default="both",
+                   help="interval: window lengths; short / long = lower / upper half of [Lmin, L] on the log scale, full = whole record")
+    p.add_argument("--iv-lmin", type=int, default=0,
+                   help="interval: fixed shortest window min(L, lmin) instead of max(3, L/64) (0 = default rule)")
     p.add_argument("--iv-estimators", type=int, default=0,
                    help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")
     p.add_argument("--iv-global-stats", action="store_true",

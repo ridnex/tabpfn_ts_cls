@@ -36,10 +36,15 @@ STATS_ALL = STATS_EXT + POOL + SHAPE  # name lookup by index; "pool" / "shape" q
 STATS_ALL = STATS_ALL + ("range",)
 
 
-def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS)):
-    """k random (channel, start, end, stat); window length log-uniform in [max(3, L/64), L]."""
-    lo = min(L, max(3, L // 64))
-    length = np.exp(rng.uniform(np.log(lo), np.log(L), k)).round().astype(int).clip(1, L)
+def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS), lmin: int = 0,
+                     lens: str = "both"):
+    """k random (channel, start, end, stat); window length log-uniform in [max(3, L/64), L].
+    lmin > 0: fixed shortest window instead, [min(L, lmin), L] (no L/64 term). Same rng draws either way.
+    lens: both = [lo, L]; short = [lo, sqrt(lo L)]; long = [sqrt(lo L), L] (halves on the log scale);
+    full = whole record (length L, start 0). Same number of rng draws for every option."""
+    lo = min(L, lmin) if lmin > 0 else min(L, max(3, L // 64))
+    a, b = {"both": (lo, L), "short": (lo, np.sqrt(lo * L)), "long": (np.sqrt(lo * L), L), "full": (L, L)}[lens]
+    length = np.exp(rng.uniform(np.log(a), np.log(b), k)).round().astype(int).clip(1, L)
     start = (rng.random(k) * (L - length + 1)).astype(int)
     return rng.integers(0, C, k), start, start + length, rng.integers(0, n_stats, k)
 

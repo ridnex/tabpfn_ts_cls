@@ -43,7 +43,7 @@ def npz_path(ds: str) -> Path:
         "MIMIC3": "mimic3/mimic3_ihm.npz", "MIMIC4": "mimic4/mimic4_ihm.npz", "EICU": "eicu/eicu_ihm.npz",
         "MIMIC3K": "mimic3/mimic3_kedgn.npz",  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
         "MIMIC4V": "mimic4/mimic4_ivpvae.npz", "EICUV": "eicu/eicu_ivpvae.npz",
-        "W3": "w3/w3.npz", "TS2C": "timesen2crop/ts2c.npz", "KGS": "kgs/kgs.npz"}  # non-health: prep_{w3,ts2c,kgs}.py; IVP-VAE / GSNF: prep_ivpvae.py
+        "W3": "w3/w3.npz", "TS2C": "timesen2crop/ts2c.npz", "KGS": "kgs/kgs.npz", "BBZ": "backblaze/bbz.npz"}  # non-health: prep_{w3,ts2c,kgs}.py; IVP-VAE / GSNF: prep_ivpvae.py
     if ds in icu:
         return ROOT / "data" / icu[ds]
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
@@ -88,7 +88,7 @@ def drop_obs(Xte, ratio: float, seed: int):
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV", "W3", "TS2C", "KGS"], required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV", "W3", "TS2C", "KGS", "BBZ"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)
@@ -98,6 +98,8 @@ def main() -> int:
                    help="Raindrop fixed leave-sensors-out on val/test (0.1..0.5); removed sensors = NaN")
     p.add_argument("--drop-mode", choices=["ranked", "random"], default="ranked",
                    help="ranked = Raindrop IG density ranking; random = KEDGN/DBGL uniform fixed set (seed = split)")
+    p.add_argument("--full-train", action="store_true",
+                   help="use s{split}_trainfull (all train rows) instead of s{split}_train (e.g. BBZ 30k cut)")
     p.add_argument("--drop-obs", type=float, default=0.0,
                    help="hide this share of the observed time steps of each test series (1-channel data, e.g. KGS)")
     p.add_argument("--last-hours", type=float, default=0.0,
@@ -123,7 +125,7 @@ def main() -> int:
     eval_pyr.NO_SHUFFLE = ea.no_feature_shuffle
     name = args.method + (f"_{args.tag}" if args.tag else "")
     d = np.load(npz_path(args.dataset))
-    tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]
+    tr, te = d[f"s{args.split}_train{'full' if args.full_train else ''}"], d[f"s{args.split}_test"]
     X, y, S = d["X"], d["y"], d["static"]
     if ea.max_train and len(tr) > ea.max_train:  # context-size test: stratified subsample of train rows
         from sklearn.model_selection import train_test_split

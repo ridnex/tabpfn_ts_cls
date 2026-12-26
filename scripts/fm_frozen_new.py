@@ -10,6 +10,9 @@ Input as scripts/fm_embed.py: each sensor alone, nearest-resized to 512, forward
             lr / tabpfn (TabPFN-3, all columns, default 8 estimators) / rf (200 trees, their zero-shot classifier)
 Test: drop 0 and random fixed sensors hidden 10..50 % (seed = split), test records only. total_time = model load + encode
 train + test records + fit / predict (drop 0 row: everything; rdrop rows: test encode + predict only is in notes).
+KGS / TS2C (non-health): KGS hides random test MONTHS 10..50 % (eval_raindrop.drop_obs, seed = split, re-encoded)
+-> *_odropNN; TS2C hides fixed bands as our runs (q = 0.1 .. 0.4 and 0.51 -> 1..5 of 9); a hidden band is an all-NaN
+series = the zero-series embedding, so its embedding is swapped in on the drop-0 test embeddings (exact, no re-encode).
 -> results/raindrop_{ds}.csv, methods {ticfm_all, ticfm_128, unishape_lr, unishape_tabpfn, unishape_rf}_{tag}_{drop0|rdropNN}
 """
 from __future__ import annotations
@@ -57,10 +60,10 @@ def main() -> int:
     from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, precision_score, recall_score,
                                  roc_auc_score)
 
-    from eval_raindrop import drop_sensors, npz_path
+    from eval_raindrop import drop_obs, drop_sensors, npz_path
     from fm_embed import ffill, resize
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU", "KGS", "TS2C"], required=True)
     p.add_argument("--fm", choices=["ticfm", "unishape"], required=True)
     p.add_argument("--split", type=int, required=True)
     p.add_argument("--tag", default="a100")
@@ -132,16 +135,26 @@ def main() -> int:
     Etr = emb(Xall[tr])
     sync()
     t_tr = time.perf_counter() - t0
-    tests = {}
+    tests, miss = {}, {}
     for r in (0, 10, 20, 30, 40, 50):
-        Xte, gone = drop_sensors(Xall[te], a.dataset, r / 100, "random", a.split)
         t0 = time.perf_counter()
-        E = emb(Xte)
+        if a.dataset == "KGS":
+            Xte, gone = drop_obs(Xall[te], r / 100, a.split), []
+            miss[r] = f" | drop_obs={r / 100} test only, test missing {np.isnan(Xall[te]).mean():.3f} -> {np.isnan(Xte).mean():.3f}" if r else ""
+            E = emb(Xte)
+        elif a.dataset == "TS2C" and r:
+            gone = drop_sensors(Xall[te[:1]], a.dataset, 0.51 if r == 50 else r / 100, "random", a.split)[1]
+            E = tests[0][0].copy()
+            E[:, gone] = emb(np.full((1, 1, Xall.shape[-1]), np.nan, np.float32))[0, 0]
+        else:
+            Xte, gone = drop_sensors(Xall[te], a.dataset, r / 100, "random", a.split)
+            E = emb(Xte)
         sync()
         tests[r] = (E, gone, time.perf_counter() - t0)
     print(f"{a.dataset} {a.fm} split {a.split}: load {t_load:.1f}s  encode train {t_tr:.1f}s  test {tests[0][2]:.1f}s", flush=True)
-    sfx = lambda r: "drop0" if r == 0 else f"rdrop{r}"  # noqa: E731
-    drop_note = lambda r, g: f" | drop_ratio={r / 100} random fixed sensors {g}" if g else ""  # noqa: E731
+    sfx = lambda r: "drop0" if r == 0 else f"{'odrop' if a.dataset == 'KGS' else 'rdrop'}{r}"  # noqa: E731
+    q = lambda r: 0.51 if a.dataset == "TS2C" and r == 50 else r / 100  # noqa: E731
+    drop_note = lambda r, g: (f" | drop_ratio={q(r)} random fixed sensors {g}" if g else "") + miss.get(r, "")  # noqa: E731
 
     if a.fm == "ticfm":
         @torch.no_grad()
