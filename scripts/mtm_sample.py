@@ -53,6 +53,23 @@ def mtm_positions(ds, split, pos):
     return rank[kept], int(keep.sum()), kept
 
 
+class StepModule(ClassificationModule):
+    """Authors' module; the plateau LR schedule is stepped by PlateauOnVal after each validation, not per epoch."""
+    def configure_optimizers(self):
+        cfg = super().configure_optimizers()
+        cfg["lr_scheduler"].update(interval="step", frequency=10 ** 12)  # never automatic
+        return cfg
+
+
+class PlateauOnVal(pl.Callback):
+    def __init__(self, monitor):
+        self.monitor = monitor
+
+    def on_validation_end(self, trainer, pl_module):
+        if not trainer.sanity_checking and self.monitor in trainer.callback_metrics:
+            trainer.lr_scheduler_configs[0].scheduler.step(trainer.callback_metrics[self.monitor])
+
+
 def renorm(x_tr, parts):
     m = np.nanmean(x_tr, axis=(0, 1))
     s = EPS + np.nanstd(x_tr, axis=(0, 1))
@@ -70,6 +87,10 @@ def main():
     p.add_argument("--val-sub", action="store_true",
                    help="cut the validation set by the same share (stratified, own seed): keeps 8:1 train:val; "
                         "test stays full. Method mtm_val81")
+    p.add_argument("--step-budget", action="store_true",
+                   help="same step budget as 100 %%: one 'epoch' = steps of a full-data epoch (n_full // batch); "
+                        "validate, early-stop (patience 5) and step the plateau LR after each such block; "
+                        "max steps = full-data steps x authors' max_epochs. Method suffix _steps")
     p.add_argument("--smoke", action="store_true", help="CPU, 1 epoch x 4 batches, nothing written")
     a = p.parse_args()
     torch.backends.cudnn.benchmark = True
@@ -80,7 +101,7 @@ def main():
     d = np.load(npz_path(ds))
     ytr_ours = d["y"][d[f"s{a.split}_train"]].astype(int)
 
-    name = "mtm_val81" if a.val_sub else "mtm"
+    name = ("mtm_val81" if a.val_sub else "mtm") + ("_steps" if a.step_budget else "")
     done = set()
     if OUT.exists():
         with open(OUT, newline="") as f:
@@ -116,13 +137,24 @@ def main():
         print(f"{ds} split {a.split} frac {a.frac} draw {dr}: train {len(rdm.train_ds)} (of {len(full.y)}) "
               f"val {len(rdm.val_ds)} test {len(rdm.test_ds)}", flush=True)
 
-        model = ClassificationModule(cfg.get_model(), cfg.forward_fn, **dict(cfg))
         ck = ModelCheckpoint(monitor=cfg.monitor, save_top_k=1, mode=cfg.mon_mode)
         es = EarlyStopping(monitor=cfg.monitor, mode=cfg.mon_mode, patience=5)
-        kw = (dict(accelerator="cpu", devices=1, precision="32-true", max_epochs=1, limit_train_batches=4,
-                   limit_val_batches=4) if a.smoke else
-              dict(accelerator="gpu", devices=[0], precision="16-mixed", max_epochs=cfg.max_epochs))
-        trn = pl.Trainer(callbacks=[ck, es],
+        cbs = [ck, es]
+        if a.step_budget:
+            V = 2 if a.smoke else len(full.y) // cfg.batch_size  # steps of one full-data epoch (drop_last)
+            model = StepModule(cfg.get_model(), cfg.forward_fn, **dict(cfg))
+            cbs.append(PlateauOnVal(cfg.monitor))
+            kw = dict(max_epochs=-1, max_steps=V * (3 if a.smoke else cfg.max_epochs), val_check_interval=V,
+                      check_val_every_n_epoch=None)
+            print(f"step budget: validate every {V} steps, max {kw['max_steps']} steps", flush=True)
+        else:
+            model = ClassificationModule(cfg.get_model(), cfg.forward_fn, **dict(cfg))
+            kw = dict(max_epochs=1 if a.smoke else cfg.max_epochs)
+        kw.update(dict(accelerator="cpu", devices=1, precision="32-true", limit_val_batches=4) if a.smoke else
+                  dict(accelerator="gpu", devices=[0], precision="16-mixed"))
+        if a.smoke and not a.step_budget:
+            kw["limit_train_batches"] = 4
+        trn = pl.Trainer(callbacks=cbs,
                          logger=CSVLogger(str(RUN / ("logs_smoke" if a.smoke else "logs_sample")),
                                           f"{ds}/{a.split}/f{a.frac}_d{dr}"),
                          enable_checkpointing=True, gradient_clip_val=cfg.grad_clip_val, enable_progress_bar=False,
@@ -162,7 +194,7 @@ def main():
                    gpu=torch.cuda.get_device_name(0) if dev == "cuda" else dev, host=socket.gethostname())
         if cfg.num_cls == 2:
             row.update(auroc=roc_auc_score(yte, proba[:, 1]), auprc=average_precision_score(yte, proba[:, 1]))
-        print(f"[ok] {ds} s{a.split} {name} frac {a.frac} draw {dr} n_ctx {len(sub)} epochs {trn.current_epoch} " +
+        print(f"[ok] {ds} s{a.split} {name} frac {a.frac} draw {dr} n_ctx {len(sub)} epochs {trn.current_epoch} steps {trn.global_step} " +
               " ".join(f"{k} {row[k]:.4f}" for k in ("auroc", "auprc", "accuracy", "f1") if k in row) +
               f" train {t_fit:.0f}s bad {int(bad.sum())}", flush=True)
         if not a.smoke:

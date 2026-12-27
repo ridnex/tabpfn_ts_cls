@@ -36,10 +36,11 @@ STATS_ALL = STATS_EXT + POOL + SHAPE  # name lookup by index; "pool" / "shape" q
 STATS_ALL = STATS_ALL + ("range",)
 
 
-def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS), lmin: int = 0,
+def sample_questions(C: int, L: int, k: int, rng: np.random.Generator, n_stats: int = len(STATS), lmin: int = 3,
                      lens: str = "both"):
-    """k random (channel, start, end, stat); window length log-uniform in [max(3, L/64), L].
-    lmin > 0: fixed shortest window instead, [min(L, lmin), L] (no L/64 term). Same rng draws either way.
+    """k random (channel, start, end, stat); window length log-uniform in [min(L, lmin), L].
+    Default lmin = 3 (since 2026-12-26). lmin = 0: old rule [max(3, L/64), L] (changes only L >= 256, e.g. PAM 9 -> 3).
+    Same rng draws either way.
     lens: both = [lo, L]; short = [lo, sqrt(lo L)]; long = [sqrt(lo L), L] (halves on the log scale);
     full = whole record (length L, start 0). Same number of rng draws for every option."""
     lo = min(L, lmin) if lmin > 0 else min(L, max(3, L // 64))

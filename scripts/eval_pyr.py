@@ -671,7 +671,7 @@ def run_interval(Xtr, ytr, Xte, args, info):
                 n_estimators=args.iv_members,
                 notes=f"interval k={args.iv_k}, members={args.iv_members}, "
                       f"estimators={args.iv_estimators or 8} (used {'|'.join(map(str, n_est))}), "
-                      f"stats={args.iv_stats}, " + ("NaN kept" if args.iv_fill == "none" else f"fill={args.iv_fill}")
+                      f"stats={args.iv_stats}, lmin={args.iv_lmin or 'L/64'}, " + ("NaN kept" if args.iv_fill == "none" else f"fill={args.iv_fill}")
                       + (f", +{shape_x} shape questions" if shape_x else "")
                       + (f", only stat {args.iv_only_stat}" if args.iv_only_stat else "")
                       + (f", stat set {args.iv_stat_set}" if args.iv_stat_set else "")
@@ -754,8 +754,8 @@ def main() -> int:
                    help="interval ablation: fill series gaps before the questions (train mean per sensor), or featzero = NaN features -> 0")
     p.add_argument("--iv-lens", choices=["both", "short", "long", "full"], default="both",
                    help="interval: window lengths; short / long = lower / upper half of [Lmin, L] on the log scale, full = whole record")
-    p.add_argument("--iv-lmin", type=int, default=0,
-                   help="interval: fixed shortest window min(L, lmin) instead of max(3, L/64) (0 = default rule)")
+    p.add_argument("--iv-lmin", type=int, default=3,
+                   help="interval: shortest window min(L, lmin); default 3 (since 2026-12-26); 0 = old rule max(3, L/64)")
     p.add_argument("--iv-estimators", type=int, default=0,
                    help="interval: TabPFN estimators per member (0 = TabPFN default, 8)")
     p.add_argument("--iv-global-stats", action="store_true",
