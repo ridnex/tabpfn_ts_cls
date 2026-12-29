@@ -144,6 +144,9 @@ def main() -> int:
                    help="ranked = Raindrop IG density ranking; random = KEDGN/DBGL uniform fixed set (seed = split)")
     p.add_argument("--last-hours", type=float, default=0.0,
                    help="new-patient test: test patients keep only their last N hours (train untouched)")
+    p.add_argument("--split-file", default="",
+                   help="npz with s{k}_train / s{k}_test row indices instead of the npz's own splits "
+                        "(e.g. data/raindrop_p12/p12_gsnf_splits.npz); results -> results/gsnfsplit_<ds>.csv")
     args, rest = p.parse_known_args()
     if args.prep:
         prep()
@@ -160,7 +163,8 @@ def main() -> int:
     eval_pyr.STUDENT = ea.student  # --student <ckpt>: distilled hybrid instead of TabPFN-3
     name = args.method + (f"_{args.tag}" if args.tag else "")
     d = np.load(NPZ)
-    tr, te = d[f"s{args.split}_train"], d[f"s{args.split}_test"]
+    sp = np.load(args.split_file) if args.split_file else d
+    tr, te = sp[f"s{args.split}_train"], sp[f"s{args.split}_test"]
     X, y, S = d["X"], d["y"], d["static"]
     ea.static = None if args.no_static else (S[tr], S[te])
     row = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"), "method": name,
@@ -179,8 +183,9 @@ def main() -> int:
         row["notes"] = f"{row.get('notes', '')} | drop_ratio={args.drop_ratio} {args.drop_mode} fixed sensors {gone}"
     row.update(auroc=roc_auc_score(y[te], proba[:, 1]), auprc=average_precision_score(y[te], proba[:, 1]),
                total_time=round(time.perf_counter() - t0, 1))
-    new = not OUT.exists()
-    with open(OUT, "a", newline="") as f:
+    out = ROOT / "results" / "gsnfsplit_p12.csv" if args.split_file else OUT
+    new = not out.exists()
+    with open(out, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["timestamp", "method", "split", "auroc", "auprc", "n_train",
                                           "n_test", "n_features", "total_time", "gpu", "host", "notes"],
                            extrasaction="ignore")
