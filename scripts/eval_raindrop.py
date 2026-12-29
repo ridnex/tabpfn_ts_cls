@@ -111,7 +111,7 @@ def main() -> int:
                         "L steps, counted back from their own last observation (train untouched)")
     p.add_argument("--split-file", default="",
                    help="npz with s{k}_train / s{k}_test row indices instead of the npz's own splits "
-                        "(e.g. data/raindrop_p12/p12_gsnf_splits.npz); results -> results/gsnfsplit_<ds>.csv")
+                        "(e.g. data/raindrop_p12/p12_gsnf_splits.npz); results -> results/<style>split_<ds>.csv")
     args, rest = p.parse_known_args()
     if args.prep:
         prep(args.dataset)
@@ -174,7 +174,8 @@ def main() -> int:
                precision=precision_score(yt, pred, average="macro", zero_division=0),
                recall=recall_score(yt, pred, average="macro"), f1=f1_score(yt, pred, average="macro"),
                total_time=round(time.perf_counter() - t0, 1))
-    out = ROOT / "results" / (f"gsnfsplit_{args.dataset.lower()}.csv" if args.split_file
+    sty = Path(args.split_file).stem.split("_")[1] if args.split_file else ""  # <ds>_<style>_splits.npz
+    out = ROOT / "results" / (f"{sty}split_{args.dataset.lower()}.csv" if args.split_file
                               else f"raindrop_{args.dataset.lower()}.csv")
     new = not out.exists()
     with open(out, "a", newline="") as f:

@@ -146,7 +146,7 @@ def main() -> int:
                    help="new-patient test: test patients keep only their last N hours (train untouched)")
     p.add_argument("--split-file", default="",
                    help="npz with s{k}_train / s{k}_test row indices instead of the npz's own splits "
-                        "(e.g. data/raindrop_p12/p12_gsnf_splits.npz); results -> results/gsnfsplit_<ds>.csv")
+                        "(e.g. data/raindrop_p12/p12_gsnf_splits.npz); results -> results/<style>split_<ds>.csv")
     args, rest = p.parse_known_args()
     if args.prep:
         prep()
@@ -183,7 +183,7 @@ def main() -> int:
         row["notes"] = f"{row.get('notes', '')} | drop_ratio={args.drop_ratio} {args.drop_mode} fixed sensors {gone}"
     row.update(auroc=roc_auc_score(y[te], proba[:, 1]), auprc=average_precision_score(y[te], proba[:, 1]),
                total_time=round(time.perf_counter() - t0, 1))
-    out = ROOT / "results" / "gsnfsplit_p12.csv" if args.split_file else OUT
+    out = ROOT / "results" / f"{Path(args.split_file).stem.split('_')[1]}split_p12.csv" if args.split_file else OUT
     new = not out.exists()
     with open(out, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["timestamp", "method", "split", "auroc", "auprc", "n_train",
