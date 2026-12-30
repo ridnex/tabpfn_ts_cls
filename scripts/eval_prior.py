@@ -37,7 +37,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from eval_rotate import NPZ, prep_b  # noqa: E402
 
-NPZ = {**NPZ, "PAM": ROOT / "data/raindrop_pam/pam_raindrop.npz"}
+NPZ = {**NPZ, "PAM": ROOT / "data/raindrop_pam/pam_raindrop.npz", "MIMIC3": ROOT / "data/mimic3/mimic3_ihm.npz",
+       "EICU": ROOT / "data/eicu/eicu_ihm.npz"}
 OUT = ROOT / "results" / "prior_raindrop.csv"
 OUT_MC = ROOT / "results" / "prior_pam.csv"  # multiclass (PAM): accuracy / macro P, R, F1
 
@@ -128,7 +129,7 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--exp", choices=["small", "links", "links2", "tabicl"], required=True)
     p.add_argument("--levels", default=",".join(LINKS2))
-    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU"], required=True)
     p.add_argument("--split", type=int, default=1)
     p.add_argument("--k", type=int, default=256)
     p.add_argument("--members", type=int, default=8)

@@ -1,0 +1,3 @@
+dataset,split,kind,member,seed,n_roots,activation,num_layers,hidden,init_std,noise_std,dropout,block_wise,in_clique,n_nodes,n_cols,n_const,roots_min,roots_median,roots_max,l1_values_median,l1_in_std,sat_tanh,relu_zero,test_nonfinite,redraws
+P12,1,D1,0,0,3456,ReLU,3,513,7.493887613059363,0.0030380415204550966,0.11088657734726098,False,False,1026,256,0,3456.0,3456.0,3456.0,1728.0,9.732864379882812,,0.5136657357215881,0,0
+P12,1,D2,0,0,3456,ReLU,3,513,7.493887613059363,0.0030380415204550966,0.11088657734726098,False,False,1026,256,0,3456.0,3456.0,3456.0,78.0,9.616649627685547,,0.5072152018547058,0,0

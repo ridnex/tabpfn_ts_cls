@@ -86,10 +86,12 @@ def nonhealth_npz(ds, split, dp, full=False):
     f = dp / "processed_data" / f"{split}.npz"
     if f.exists():
         return
-    d = np.load(npz_path(ds))
+    d = np.load(npz_path("TS2CF" if ds == "TS2C" and full else ds))
     y = d["y"].astype(np.int64)
-    tr, va, te = (d[f"s{split}_{k}"] for k in ("trainfull" if full else "train", "val", "test"))
-    if ds == "TS2C":
+    tr, va, te = (d[f"s{split}_{k}"] for k in ("trainfull" if full and ds != "TS2C" else "train", "val", "test"))
+    if ds == "TS2C" and full:  # all train-tile pixels are train; val = the dataset's own val tile 33TWN (all pixels)
+        assert len(va) > 0
+    elif ds == "TS2C":
         assert len(va) == 0
         rng = np.random.default_rng(split)
         pool = np.setdiff1d(np.flatnonzero(d["tile"] != d["tile"][te[0]]), tr)
@@ -146,11 +148,12 @@ def main():
     p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU", "KGS", "TS2C", "BBZ"], required=True)
     p.add_argument("--split", type=int, required=True)
     p.add_argument("--tag", default="v100")
-    p.add_argument("--full-train", action="store_true", help="BBZ: all train rows (s{k}_trainfull)")
+    p.add_argument("--full-train", action="store_true", help="BBZ: all train rows (s{k}_trainfull); TS2C: all 822,843 train pixels + val tile 33TWN (ts2c_full.npz)")
     p.add_argument("--smoke", action="store_true", help="CPU, 1 epoch x 4 batches, --smoke-n test records, nothing written")
     p.add_argument("--smoke-n", type=int, default=200, help="smoke test records (0 = all)")
-    p.add_argument("--levels", default="0,10,20,30,40,50", help="smoke only")
+    p.add_argument("--levels", default="0,10,20,30,40,50", help="hidden %% levels to test (e.g. 0 = no discarding)")
     a = p.parse_args()
+    levels = [int(r) for r in a.levels.split(",")]
     torch.backends.cudnn.benchmark = True
     torch.set_float32_matmul_precision("medium")
     ds = a.dataset
@@ -165,7 +168,7 @@ def main():
     with open(out, newline="") as f:
         rows = list(csv.reader(f))
     fields, done = rows[0], {(r[1], r[2]) for r in rows[1:] if len(r) > 2}
-    if not a.smoke and all((f"mtm_{a.tag}_{sfx(ds, r)}", str(a.split)) in done for r in LEVELS):
+    if not a.smoke and all((f"mtm_{a.tag}_{sfx(ds, r)}", str(a.split)) in done for r in levels):
         print("skip (exists)")
         return
 
@@ -219,7 +222,7 @@ def main():
     if a.smoke and a.smoke_n:
         Xte, yte, Ste = Xte[:a.smoke_n], yte[:a.smoke_n], None if Ste is None else Ste[:a.smoke_n]
     V = Xte.shape[2]
-    for r in (map(int, a.levels.split(",")) if a.smoke else LEVELS):
+    for r in levels:
         X = np.array(Xte, dtype=np.float64)
         gone, miss = [], ""
         if ds in ("KGS", "BBZ"):

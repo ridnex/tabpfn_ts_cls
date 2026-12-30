@@ -9,6 +9,9 @@ Train = stratified random 5 / 10 / 25 / 50 % of the split's train rows (3 draws 
              TabPFN context changes.
   mantis     frozen MantisV2 embeddings (cached, results/fm_emb/{ds}_mantis.npy) -> standardize + PCA 500 fitted on
              the subset (eval_fm.table) + static -> TabPFN-3 (all columns, 8 estimators), as fm_mantis_tabpfn.
+  unishape   frozen UniShape zeroshot embeddings, 128-d per sensor (input and encoder as fm_frozen_new.py --fm unishape),
+             computed once for all records and cached (results/fm_emb/{ds}_unishape.npy, file lock), then exactly as
+             mantis (as unishape_tabpfn).
 One row per (frac, draw) -> results/sample_raindrop.csv.
 """
 from __future__ import annotations
@@ -33,11 +36,45 @@ FIELDS = ["timestamp", "dataset", "split", "method", "frac", "draw", "n_ctx", "a
 ROCKET_ARGS = ["--rocket-no-norm", "--rocket-masked", "--groups", "1"]
 
 
+def unishape_emb(ds, X, bs=1024):
+    """(n, C, L) -> (n, C, 128), cached; zero-series embedding where a sensor has no reading (as fm_frozen_new)."""
+    import fcntl
+
+    import torch
+
+    from fm_embed import ffill, resize
+    from unishape_load import build
+    f = ROOT / "results" / "fm_emb" / f"{ds}_unishape.npy"
+    with open(f.with_suffix(".lock"), "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)  # one task of the dataset encodes, the others wait and load
+        if f.exists():
+            return np.load(f)
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+        enc = build("zeroshot", 4).to(dev).eval()
+        n, C, _ = X.shape
+        r = resize(X.astype(np.float32)).reshape(n * C, -1)
+        h = np.isfinite(r).any(1)
+        E = np.empty((n * C, 128), np.float32)
+        t0 = time.perf_counter()
+        with torch.no_grad():
+            E[~h] = enc(torch.zeros(1, 1, 512, device=dev)).float().cpu().numpy()
+            idx = np.flatnonzero(h)
+            for i in range(0, len(idx), bs):
+                j = idx[i:i + bs]
+                E[j] = enc(torch.from_numpy(ffill(r[j])).float()[:, None].to(dev)).float().cpu().numpy()
+        E = E.reshape(n, C, 128)
+        print(f"UniShape {ds}: encoded {n} records x {C} sensors in {time.perf_counter() - t0:.1f}s -> {f}", flush=True)
+        tmp = f.with_suffix(".tmp.npy")
+        np.save(tmp, E)
+        tmp.rename(f)
+        return E
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU"], required=True)
     p.add_argument("--split", type=int, required=True)
-    p.add_argument("--method", choices=["rocketpfn", "mantis"], required=True)
+    p.add_argument("--method", choices=["rocketpfn", "mantis", "unishape"], required=True)
     p.add_argument("--fracs", default="0.05,0.1,0.25,0.5")
     p.add_argument("--draws", type=int, default=DRAWS)
     p.add_argument("--dry", action="store_true", help="smoke test: nothing written")
@@ -62,8 +99,10 @@ def main() -> int:
         ea = eval_pyr_args(eval_pyr)
         sys.argv = argv
         Xte = X[te]
-    else:
+    elif a.method == "mantis":
         E = np.load(ROOT / "results" / "fm_emb" / f"{a.dataset}_mantis.npy")
+    else:
+        E = unishape_emb(a.dataset, X)
     gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
 
     for fr in map(float, a.fracs.split(",")):

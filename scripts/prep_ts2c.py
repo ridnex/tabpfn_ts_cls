@@ -53,7 +53,9 @@ def balanced(y, n, rng):
 
 def main():
     global ZF
-    p = argparse.ArgumentParser(); p.add_argument("--n-train", type=int, default=30000); a = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("--n-train", type=int, default=30000)
+    p.add_argument("--full", action="store_true", help="all 822,843 train pixels (s1 only) -> ts2c_full.npz")
+    a = p.parse_args()
     ZF = zipfile.ZipFile(ZIP)
     files, dates = defaultdict(list), {}
     for n in ZF.namelist():
@@ -89,7 +91,10 @@ def main():
               f"classes {np.bincount(y[role == r], minlength=16)}", flush=True)
     tr_all, te = np.where(role == "train")[0], np.where(role == "test")[0]
     S = [tr_all[balanced(y[tr_all], a.n_train, np.random.default_rng(s))] for s in range(1, 6)]
-    rows = np.unique(np.concatenate(S + [te]))
+    va = np.where(role == "val")[0] if a.full else np.zeros(0, int)
+    if a.full:  # context-size test: the whole train pool, one "split"; val tile 33TWN kept as s1_val (MTM early stopping)
+        S = [tr_all]
+    rows = np.unique(np.concatenate(S + [va, te]))
     X = np.full((len(rows), 9, 365), np.nan, np.float32); start = 0
     for V, F, t in zip(Vs, Fs, tiles):
         k = np.where((rows >= start) & (rows < start + len(V)))[0]; i = rows[k] - start; start += len(V)
@@ -98,10 +103,12 @@ def main():
             Z[:, days[t]] = np.where((F[i] == 0)[..., None], V[i], np.nan); X[k] = Z.transpose(0, 2, 1)
     out = {}
     for s, tr in enumerate(S, 1):
-        out[f"s{s}_train"], out[f"s{s}_val"], out[f"s{s}_test"] = np.searchsorted(rows, tr), np.zeros(0, int), np.searchsorted(rows, te)
+        out[f"s{s}_train"], out[f"s{s}_val"], out[f"s{s}_test"] = np.searchsorted(rows, tr), np.searchsorted(rows, va), np.searchsorted(rows, te)
         print(f"split {s}: train {len(tr)} test {len(te)} train classes {np.bincount(y[tr], minlength=16)}, empty "
               f"{100 * np.isnan(X[out[f's{s}_train']]).mean():.2f}%", flush=True)
-    np.savez_compressed(D / "ts2c.npz", X=X, y=y[rows], static=np.zeros((len(rows), 0), np.float32), tile=tile[rows], **out)
+    np.savez_compressed(D / ("ts2c_full_tmp.npz" if a.full else "ts2c.npz"), X=X, y=y[rows], static=np.zeros((len(rows), 0), np.float32), tile=tile[rows], **out)
+    if a.full:  # atomic swap: queued jobs never see a half-written file
+        (D / "ts2c_full_tmp.npz").replace(D / "ts2c_full.npz")
     print("saved", X.shape)
 
 

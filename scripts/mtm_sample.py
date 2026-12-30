@@ -9,6 +9,9 @@ is re-done with the SUBSET's statistics (train, val and test), as if only the su
 full (early stopping), test unchanged. Training as mtm_drop.py (authors' config, seed, 16-bit mixed, AdamW,
 early stop patience 5 on their monitored metric, best checkpoint). One row per draw -> results/sample_raindrop.csv
 (method mtm). 100 % = the earlier mtm_v100_drop0 rows.
+MIMIC3 / EICU: MTM's processed npz = our arrays in our train order (mtm_drop.icu_npz, authors' P12 settings as MTM_ICU),
+so positions map 1:1; re-normalised on the subset as above (static age / height / weight; missing static was set to 0
+= full-train mean there and is left as is). --draw runs one draw only (several draws in parallel on one GPU).
 """
 import argparse
 import csv
@@ -35,8 +38,9 @@ from tasks.clsf_module import ClassificationModule  # noqa: E402
 
 from subsets import DRAWS, stratified_subset, train_subset  # noqa: E402
 from eval_sample import FIELDS, OUT  # noqa: E402
+from mtm_drop import MTM_ICU, icu_npz  # noqa: E402
 
-NUM_STAT = {"P12": [0, 3, 8], "P19": [0, 2, 3, 4, 5]}  # MTM's _norm_stat numerical columns
+NUM_STAT = {"P12": [0, 3, 8], "P19": [0, 2, 3, 4, 5], "MIMIC3": [0, 2, 3], "EICU": [0, 2, 3]}  # MTM's _norm_stat numerical columns
 PT = {"P12": "PTdict_list.npy", "P19": "PT_dict_list_6.npy"}
 
 
@@ -44,7 +48,7 @@ def mtm_positions(ds, split, pos):
     """Our train positions -> positions in MTM's train arrays (records of length <= 1 dropped there)."""
     from eval_raindrop import npz_path
     tr = np.load(npz_path(ds))[f"s{split}_train"]
-    if ds == "PAM":
+    if ds in ("PAM", "MIMIC3", "EICU"):
         return pos, len(tr), pos
     P = np.load(RUN / f"{ds}data" / "processed_data" / PT[ds], allow_pickle=True)  # MTM's own input file
     keep = np.array([P[i]["length"] > 1 for i in tr])
@@ -80,10 +84,11 @@ def main():
     from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, precision_score, recall_score,
                                  roc_auc_score)
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["P12", "P19", "PAM"], required=True)
+    p.add_argument("--dataset", choices=["P12", "P19", "PAM", "MIMIC3", "EICU"], required=True)
     p.add_argument("--split", type=int, required=True)
     p.add_argument("--frac", type=float, required=True)
     p.add_argument("--draws", type=int, default=DRAWS)
+    p.add_argument("--draw", type=int, default=-1, help="run only this draw (default: all)")
     p.add_argument("--val-sub", action="store_true",
                    help="cut the validation set by the same share (stratified, own seed): keeps 8:1 train:val; "
                         "test stays full. Method mtm_val81")
@@ -96,7 +101,10 @@ def main():
     torch.backends.cudnn.benchmark = True
     torch.set_float32_matmul_precision("medium")
     ds = a.dataset
-    cfg = {"P12": MTM_P12, "P19": MTM_P19, "PAM": MTM_PAM}[ds]()
+    cfg = {"P12": MTM_P12, "P19": MTM_P19, "PAM": MTM_PAM, "MIMIC3": MTM_ICU, "EICU": MTM_ICU}[ds]()
+    if ds in ("MIMIC3", "EICU"):
+        cfg.dataset = ds
+        icu_npz(ds, a.split, RUN / f"{ds}data")
     from eval_raindrop import npz_path
     d = np.load(npz_path(ds))
     ytr_ours = d["y"][d[f"s{a.split}_train"]].astype(int)
@@ -106,7 +114,7 @@ def main():
     if OUT.exists():
         with open(OUT, newline="") as f:
             done = {(r["dataset"], r["split"], r["method"], r["frac"], r["draw"]) for r in csv.DictReader(f)}
-    for dr in range(a.draws):
+    for dr in ([a.draw] if a.draw >= 0 else range(a.draws)):
         if (ds, str(a.split), name, str(a.frac), str(dr)) in done and not a.smoke:
             print(f"skip draw {dr} (exists)")
             continue

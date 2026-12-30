@@ -43,7 +43,7 @@ def npz_path(ds: str) -> Path:
         "MIMIC3": "mimic3/mimic3_ihm.npz", "MIMIC4": "mimic4/mimic4_ihm.npz", "EICU": "eicu/eicu_ihm.npz",
         "MIMIC3K": "mimic3/mimic3_kedgn.npz",  # KEDGN / DBGL data: scripts/prep_mimic3_kedgn.py (1 fixed split)
         "MIMIC4V": "mimic4/mimic4_ivpvae.npz", "EICUV": "eicu/eicu_ivpvae.npz",
-        "W3": "w3/w3.npz", "TS2C": "timesen2crop/ts2c.npz", "KGS": "kgs/kgs.npz", "BBZ": "backblaze/bbz.npz"}  # non-health: prep_{w3,ts2c,kgs}.py; IVP-VAE / GSNF: prep_ivpvae.py
+        "W3": "w3/w3.npz", "TS2C": "timesen2crop/ts2c.npz", "TS2CF": "timesen2crop/ts2c_full.npz", "KGS": "kgs/kgs.npz", "BBZ": "backblaze/bbz.npz"}  # non-health: prep_{w3,ts2c,kgs}.py; IVP-VAE / GSNF: prep_ivpvae.py
     if ds in icu:
         return ROOT / "data" / icu[ds]
     return ROOT / "data" / f"raindrop_{ds.lower()}" / f"{ds.lower()}_raindrop.npz"
@@ -88,7 +88,7 @@ def drop_obs(Xte, ratio: float, seed: int):
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV", "W3", "TS2C", "KGS", "BBZ"], required=True)
+    p.add_argument("--dataset", choices=list(CFG) + ["PN12", "MIMIC3", "MIMIC3K", "MIMIC4", "EICU", "MIMIC4V", "EICUV", "W3", "TS2C", "TS2CF", "KGS", "BBZ"], required=True)
     p.add_argument("--prep", action="store_true")
     p.add_argument("--method", choices=["interval", "rocketpfn", "flat"])
     p.add_argument("--split", type=int, default=1)

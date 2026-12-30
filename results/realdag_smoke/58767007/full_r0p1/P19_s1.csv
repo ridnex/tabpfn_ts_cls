@@ -1,0 +1,3 @@
+timestamp,part,dataset,split,table,model,members,seeds,auroc,auprc,accuracy,f1,n_train,n_test,n_features,feat_time,model_time,peak_gpu_gb,gpu,host,job,settings,notes
+2026-12-29T20:00:36+00:00,A,P19,1,R0,tabpfn3,1,0,0.8588444918345586,0.47460541923277305,0.964184488533883,0.7284654742400105,31042,3881,2018.0,0.7,66.7,31.1,Tesla V100-SXM2-32GB,gpu214-06,58767007_6,TabPFN-3 1 estimator all features; grid 34x60; r0_pool 1,
+2026-12-29T20:00:41+00:00,A,P19,1,R0,xgboost,1,0,0.8821435920459436,0.563887615783995,0.9690801339860861,0.7539154143681441,31042,3881,2018.0,0.7,5.8,,Tesla V100-SXM2-32GB,gpu214-06,58767007_6,XGBoost 100 trees depth 5 lr 0.1 hist; grid 34x60; r0_pool 1,
