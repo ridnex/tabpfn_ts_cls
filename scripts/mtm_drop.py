@@ -151,6 +151,7 @@ def main():
     p.add_argument("--full-train", action="store_true", help="BBZ: all train rows (s{k}_trainfull); TS2C: all 822,843 train pixels + val tile 33TWN (ts2c_full.npz)")
     p.add_argument("--smoke", action="store_true", help="CPU, 1 epoch x 4 batches, --smoke-n test records, nothing written")
     p.add_argument("--smoke-n", type=int, default=200, help="smoke test records (0 = all)")
+    p.add_argument("--run-suffix", default="", help="own npz / log folder (two copies of one run on different GPUs)")
     p.add_argument("--levels", default="0,10,20,30,40,50", help="hidden %% levels to test (e.g. 0 = no discarding)")
     a = p.parse_args()
     levels = [int(r) for r in a.levels.split(",")]
@@ -159,7 +160,7 @@ def main():
     ds = a.dataset
     if a.full_train:
         a.tag += "_full"
-    run_ds = ds + ("full" if a.full_train else "")  # npz / log folder name
+    run_ds = ds + ("full" if a.full_train else "") + a.run_suffix  # npz / log folder name
     cfg = {"P12": MTM_P12, "P19": MTM_P19, "PAM": MTM_PAM, "MIMIC3": MTM_ICU, "EICU": MTM_ICU, "KGS": MTM_KGS,
            "TS2C": MTM_TS2C, "BBZ": MTM_BBZ}[ds]()
     if ds in ("MIMIC3", "EICU", "KGS", "TS2C", "BBZ"):
